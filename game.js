@@ -10,6 +10,7 @@ const TYPES = {
   hoplite:  { label:'Hoplites',  men:28, atk:11, def:13, morale:80,  speed:32, cost:90,  captured:true, col:'#2458a6' },
   phalangite:{ label:'Phalanx',  men:32, atk:13, def:15, morale:90,  speed:28, cost:110, captured:true, col:'#6a2f9a' },
   peltast:  { label:'Peltasts',  men:20, atk:8,  def:6,  morale:55,  speed:46, cost:60,  captured:true, range:180, col:'#3a8a9a' },
+  elephant:{ label:'War elephants', men:24, atk:17, def:14, morale:90, speed:30, col:'#7a6a5a' },
   thessalian:{ label:'Thessalian cavalry', men:20, atk:14, def:8, morale:75, speed:70, cost:100, captured:true, col:'#e8e2d6' }
 };
 const RANKS = [ {name:'Recruits', xp:0, bonus:1}, {name:'Veterans', xp:60, bonus:1.15}, {name:'Elite', xp:120, bonus:1.3} ];
@@ -60,6 +61,7 @@ function showCamp(report) {
     const t = TYPES[u.type], rank = rankOf(u), missing = t.men - u.men, price = refillPrice(u);
     return `<div class="card"><div class="face-art">${CardArt.unit(u.type)}</div><div>
       <b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(rank)}</span><br><small>${t.label} · ⚔${t.atk} 🛡${t.def}<br>${RANKS[rank].name} · XP ${Math.round(u.xp)} · ${nextStep(u)}</small>
+      ${u.battles ? `<br><small>Fought ${u.battles} · won ${u.won || 0} · ${u.felled || 0} enemies felled</small>${(u.story || []).length ? `<details><summary>History</summary><small>${u.story.map(esc).join('<br>')}</small></details>` : ''}` : ''}
       <div class="hp"><i style="width:${100*u.men/t.men}%"></i><span>${u.men}/${t.men} men</span></div>
       ${u.centurion ? `<small>Centurion ${esc(u.centurion)}</small><br>` : ''}
       <button data-a="name" data-i="${i}">Rename</button>${u.centurion ? `<button data-a="cent" data-i="${i}">Rename centurion</button>` : ''}
@@ -86,7 +88,8 @@ $('camp').addEventListener('click', e => {
   const a = el.dataset.a, i = el.dataset.i, u = army.units[i];
   const ask = (q, old) => (window.prompt(q, old) || '').trim().slice(0, 30) || old;
   if (el.dataset.town !== undefined) { CardWar.choose(+el.dataset.town); return showCamp(); }
-  if (a === 'battle') return CardWar.battle();
+  if (el.dataset.m) return CardWar.musterClick(el.dataset.m, i);
+  if (a === 'battle') return CardWar.muster();
   if (a === 'name') u.name = ask('Name this unit', u.name);
   if (a === 'cent') u.centurion = ask('Name your centurion', u.centurion);
   if (a === 'army') army.name = ask('Name your army', army.name);
