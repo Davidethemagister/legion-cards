@@ -67,6 +67,13 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
 .side{display:flex;flex-direction:column;gap:6px;min-width:0}
 .log{min-height:34px;font-size:14px;color:#ffe9b0;line-height:1.25}
 .look{font-size:14px;line-height:1.35;background:#f4e6c1;color:#2b1a0a;border-radius:8px;padding:6px 8px;min-height:56px}
+.chip{display:inline-block;font-style:normal;font-size:11px;line-height:1.35;border-radius:9px;padding:0 6px;margin:1px 0;background:#d8c79c;color:#2b1a0a;white-space:nowrap}.chip.up{background:#2f6b2a;color:#fff}.chip.down{background:#8f231c;color:#fff}
+.good{color:#1f6a1a}.bad{color:#a11d14}
+.cell.pending{box-shadow:inset 0 0 0 5px #fff}.cell.aim::before{content:'🎯';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*.5);z-index:4;pointer-events:none}
+.logbox{width:min(520px,92vw);box-sizing:border-box;font-size:14px}.logbox h3{margin:10px 0 4px;color:#ffe27a;font-size:14px}
+.ev{margin:3px 0;padding:3px 6px;border-left:4px solid #e0392b;background:#ffffff14;text-align:left}.ev.foe{border-left-color:#3f8fe8}
+.look .ev{background:#0000000d;font-size:12px}
+.look{max-height:120px;overflow-y:auto}
 .handhead{font-size:13px;color:#cbbd9a}.pick .handhead,.discard .handhead{color:#ffe27a;font-size:15px}
 .hand{display:flex;gap:6px;overflow-x:auto;padding:8px 6px;background:linear-gradient(#2a1f15,#1a130d);border:3px solid #8d7753;border-radius:10px;justify-content:safe center}.pick .hand,.discard .hand{border-color:#ffe27a;box-shadow:0 0 14px #ffe27a}
 .tc{position:relative;flex:0 0 108px;width:108px;height:160px;display:flex;flex-direction:column;box-sizing:border-box;padding:4px;border-radius:9px;background:linear-gradient(160deg,#c98d4f,#6e4421 55%,#b97b3f);box-shadow:0 4px 9px #000a;cursor:pointer;text-align:center;color:#2b1a0a}
@@ -83,9 +90,9 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
 /* phone held upright: board on top, cards below */
 @media (max-width:700px) and (orientation:portrait){
   #cardwar{padding:3px}
-  .game{--cell:min(calc((100vw - 14px)/6),calc((100dvh - 354px)/6));display:flex;flex-direction:column;gap:4px}
+  .game{--cell:min(calc((100vw - 14px)/6),calc((100dvh - 382px)/6));display:flex;flex-direction:column;gap:4px}
   .board{align-self:center}.top{gap:10px;font-size:12px}.top b{font-size:15px}
-  .side{gap:4px}.log{font-size:12.5px;min-height:31px}.look{font-size:13px;line-height:1.3;min-height:50px;padding:4px 6px}
+  .side{gap:4px}.log{font-size:12.5px;min-height:31px}.look{font-size:12.5px;line-height:1.3;height:78px;max-height:none;padding:4px 6px}
   .hand{padding:6px 4px}.tc{flex-basis:92px;width:92px;height:120px}.tc b{font-size:11px}
   .buttons button{min-height:38px}
 }
@@ -93,7 +100,7 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
   #cardwar{padding:3px}
   .game{--cell:calc((100dvh - 34px)/6);grid-template-columns:auto minmax(260px,420px);gap:2px 8px}
   .top{font-size:12px}.top b{font-size:14px}
-  .side{gap:3px}.log{font-size:12px;min-height:28px}.look{font-size:12px;line-height:1.25;min-height:44px;padding:3px 6px}.handhead{font-size:12px}
+  .side{gap:3px}.log{font-size:12px;min-height:28px}.look{font-size:12px;line-height:1.25;height:70px;max-height:none;padding:3px 6px}.handhead{font-size:12px}
   .hand{padding:5px 4px}.tc{flex-basis:88px;width:88px;height:118px}.tc b{font-size:10px}.tc small{font-size:10px}.buttons button{padding:4px 10px}
 }
 @media (max-width:700px){

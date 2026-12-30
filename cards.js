@@ -81,7 +81,7 @@ const CardWar = (() => {
     // the opening draw always holds at least two units
     for (let i = 0; i < 2; i++) if (!deck[i].unit) { const j = deck.findIndex((d, n) => n > 2 && d.unit); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     const foes = city.foes.map(t => unit(1, t, TYPES[t].label + ' ' + (count[t] = (count[t] || 0) + 1), TYPES[t].men, city.ai > .8 ? RANKS[1].xp : 0, null));
-    S = { city, turn:0, board:[], deck, hand:[], foeDeck: shuffle(foes), hold:[0,0], phase:'play', offer:[], picked:[], plays:0, sel:null, look:null, over:null, busy:false, scout:false, eclipse:false, log:'', flash:null };
+    S = { city, turn:0, board:[], deck, hand:[], foeDeck: shuffle(foes), hold:[0,0], phase:'play', offer:[], picked:[], plays:0, sel:null, look:null, over:null, busy:false, scout:false, eclipse:false, log:'', flash:null, history:[], pending:null, showLog:false };
     S.mine = mine;     // remembered so that experience can be handed out afterwards
     newTurn();
   }
@@ -92,6 +92,7 @@ const CardWar = (() => {
     side(0).forEach(u => { u.moved = false; u.bonus = false; u.charge = false; u.guard = false; });
     if (campHeld(0)) return;
     drawCards();
+    if (S.history.some(h => h.turn === S.turn - 1 && h.foe)) S.look = { report:S.turn - 1 };
     render();
   }
   function campHeld(s) {
@@ -155,8 +156,9 @@ const CardWar = (() => {
     for (const a of S.board.filter(a => a.side !== m.side && a.ambush && dist(a, m) === 1)) {
       if (m.dead) break;
       a.ambush = false; a.face = dirTo(a, m); a.used = m.used = true;
-      const hit = strike(a, m, 1.5 * flankBonus(m, angle(m, a))), lost = loses(m, hit.n); a.dealt += lost;
+      const hit = strike(a, m, [{ m:1.5, why:'ambush' }, ...flankWhy(m, angle(m, a))]), lost = loses(m, hit.n); a.dealt += lost;
       S.log = `Ambush! ${a.name} burst out of the woods: ${m.name} lose ${lost} men.` + (m.dead ? ' They are destroyed!' : '');
+      note(S.log, a.side, chips(hit.why));
       const flash = S.flash = [{ u:m, n:lost, r:m.r, c:m.c }];
       setTimeout(() => { if (S && S.flash === flash) { S.flash = null; render(); } }, fast ? 0 : 1100);
     }
@@ -166,7 +168,7 @@ const CardWar = (() => {
     const u = S.sel && S.sel.board;
     if (!u || S.busy || S.over || S.phase !== 'play' || !canMove(u)) return;
     u.fort = true; u.moved = true; u.bonus = false; u.used = true; S.sel = null; S.look = { r:u.r, c:u.c };
-    S.log = `${u.name} dig in${ground(u) === 'h' ? ' on the hill' : ''}.`; render();
+    S.log = `${u.name} dig in${ground(u) === 'h' ? ' on the hill' : ''}.`; note(S.log); S.pending = null; render();
   }
   /* at the end of a side's turn, units that stayed quiet in the woods slip out of sight */
   const hide = s => side(s).forEach(u => { if (ground(u) === 'w' && !u.moved && !u.fresh && !u.fought) u.ambush = true; });
@@ -215,6 +217,7 @@ const CardWar = (() => {
     if (k === 'pigs') S.log += `${u.name} lose ${loses(u, u.men * (KIND[u.type] === 'horse' ? .5 : .12))} men.`;
     if (k === 'elephant') { const hit = S.board.filter(x => dist(x, p) <= 1); hit.forEach(x => loses(x, x.max * .3)); S.log += hit.length ? `It tramples ${hit.length} unit${hit.length > 1 ? 's' : ''}.` : 'It runs off without hitting anyone.'; }
     if (k === 'chickens') { const more = S.deck.splice(0, 2); S.hand.push(...more); afterKeep(); S.log = 'Sacred chickens! ' + S.log; }
+    note(S.log);
     if (!checkArmies()) render();
   }
 
@@ -223,18 +226,64 @@ const CardWar = (() => {
   const angle = (def, att) => { const d = (dirTo(def, att) - def.face + 4) % 4; return d === 0 ? 'front' : d === 2 ? 'back' : 'side'; };
   const flankBonus = (d, from) => { if (from === 'front') return 1; let b = from === 'side' ? 1.5 : 2; if (PIKES.includes(d.type)) b *= 1.3; return d.type === 'triarii' ? 1 + (b - 1) / 2 : b; };
   const supported = d => S.board.some(f => f !== d && f.side === d.side && dist(f, d) === 1);
-  function strike(a, d, factor) {
-    const t = ground(a), dt = ground(d), k = KIND[a.type], shot = dist(a, d) > 1, roll = die();
-    let p = TYPES[a.type].atk * Math.sqrt(a.men / a.max) * RANKS[a.rank].bonus * counter(k, KIND[d.type]) * (.7 + roll * .1) * factor;
-    if (t === 'h') p *= 1.15; if (t === 'm') p *= k === 'horse' ? .6 : .8; if (t === 'w' && k === 'horse') p *= .7;
-    if (dt === 'h') p *= .8; if (dt === 'w' && shot) p *= .5; if (isCamp(d.r, d.c, d.side)) p *= .8;
-    if (d.guard) p *= .5;
-    if (d.fort && angle(d, a) === 'front') p *= dt === 'h' ? .625 : .7;     // dug in: 30% less, half on a hill
-    if (supported(d)) p *= .85; if (a.side) p *= S.city.edge; else p /= S.city.edge;     // better troops hit harder and stand longer
-    return { roll, n: p * 9 / (TYPES[d.type].def + 2) };
+  /* everything that makes a blow stronger or weaker, with the reason in words */
+  function factors(a, d, extra) {
+    const f = [], add = (m, why) => { if (Math.abs(m - 1) > .005) f.push({ m, why }); };
+    const t = ground(a), dt = ground(d), k = KIND[a.type], dk = KIND[d.type], shot = dist(a, d) > 1;
+    add(counter(k, dk), `${KINDS[k].name.toLowerCase()} vs ${KINDS[dk].name.toLowerCase()}`);
+    extra.forEach(x => add(x.m, x.why));
+    add(RANKS[a.rank].bonus, RANKS[a.rank].name.toLowerCase());
+    add(Math.sqrt(a.men / a.max), 'attacker has lost men');
+    if (t === 'h') add(1.15, 'attacking from a hill'); if (t === 'm') add(k === 'horse' ? .6 : .8, 'fighting in a marsh'); if (t === 'w' && k === 'horse') add(.7, 'cavalry in woods');
+    if (dt === 'h') add(.8, 'target on a hill'); if (dt === 'w' && shot) add(.5, 'arrows into woods'); if (isCamp(d.r, d.c, d.side)) add(.8, 'target in its camp');
+    if (d.guard) add(.5, 'shields locked');
+    if (d.fort && angle(d, a) === 'front') add(dt === 'h' ? .625 : .7, 'target dug in');     // dug in: 30% less, half on a hill
+    if (supported(d)) add(.85, 'target has a friend beside it');
+    return f;
   }
-  function pickTarget(a) {
-    let foes = S.board.filter(f => f.side !== a.side && dist(a, f) === 1);
+  /* men lost for a given roll of the die */
+  function blow(a, d, list, roll) {
+    let p = TYPES[a.type].atk * (.7 + roll * .1) * list.reduce((v, x) => v * x.m, 1);
+    if (a.side) p *= S.city.edge; else p /= S.city.edge;     // better troops hit harder and stand longer
+    return p * 9 / (TYPES[d.type].def + 2);
+  }
+  function strike(a, d, extra) { const roll = die(), why = factors(a, d, extra); return { roll, why, n: blow(a, d, why, roll) }; }
+  const flankWhy = (d, from) => from === 'front' ? [] : [{ m:flankBonus(d, from), why: from === 'side' ? 'flank attack' : 'attack from behind' }];
+  /* one attack and the answer to it, before the dice */
+  function clash(a, d) {
+    const from = angle(d, a), shot = dist(a, d) > 1, charge = KIND[a.type] === 'horse' && a.moved;
+    const extra = [...flankWhy(d, from)];
+    if (charge) extra.push({ m:1.25, why:'cavalry charge' });
+    if (a.charge) extra.push({ m:1.5, why:'Charge! card' });
+    if (KIND[a.type] === 'missile' && !shot) extra.push({ m:.6, why:'archers caught up close' });
+    // the defender hits back, much less well if taken from the side or behind
+    const back = shot || d.panic ? null : [{ m: from === 'front' ? .7 : PIKES.includes(d.type) ? .25 : .4, why:'hitting back' }];
+    return { from, shot, charge, extra, back };
+  }
+  const chips = why => why.map(x => `<i class="chip ${x.m > 1 ? 'up' : 'down'}">${x.m > 1 ? '▲' : '▼'} ${x.why} ${x.m > 1 ? '+' : '−'}${Math.round(Math.abs(x.m - 1) * 100)}%</i>`).join(' ');
+
+  /* ----- the forecast ----- */
+  const visible = f => f.side === 0 || (!f.ambush || S.scout) && seen(f);
+  /* try a square without really going there */
+  function fromSquare(u, to, fn) {
+    const keep = { r:u.r, c:u.c, face:u.face, moved:u.moved, fort:u.fort };
+    Object.assign(u, { r:to.r, c:to.c, face:to.face, moved:true, fort:false });
+    const out = fn(); Object.assign(u, keep); return out;
+  }
+  const near = (a, to) => S.board.filter(f => f.side !== a.side && !(f.ambush && !S.scout) && dist(to, f) <= (KIND[a.type] === 'missile' ? range(a) : 1));
+  function forecast(a) {
+    const d = pickTarget(a, true); if (!d) return '';
+    if (!visible(d)) return '⚔ An unknown enemy is in reach: no forecast until you see it.';
+    const c = clash(a, d), why = factors(a, d, c.extra), span = (x, y, list, t) => { const lo = Math.max(1, Math.round(blow(x, y, list, 1))), hi = Math.max(1, Math.round(blow(x, y, list, 6))); return { lo:Math.min(lo, t.men), hi:Math.min(hi, t.men) }; };
+    const hit = span(a, d, why, d), back = c.back ? span(d, a, factors(d, a, c.back), a) : null;
+    const breaks = u => u.max * (u.type === 'triarii' || u.rank === 2 ? .2 : .3);
+    const fate = d.men - hit.hi >= breaks(d) ? '' : d.men - hit.lo < breaks(d) ? ' <b class="good">They will break!</b>' : ' <b class="good">They may break.</b>';
+    const risk = !back || a.men - back.hi >= breaks(a) ? '' : ' <b class="bad">Your unit may break.</b>';
+    return `⚔ <b>${esc(a.name)} → ${esc(d.name)}</b><br>They lose <b class="good">${hit.lo}–${hit.hi}</b> of ${d.men} · you lose <b class="bad">${back ? back.lo + '–' + back.hi : 'none'}</b>.${fate}${risk}<br>${chips(why) || '<i class="chip">an even fight</i>'}`;
+  }
+  const note = (text, foe, why, short) => { S.history.push({ turn:S.turn, text, foe:!!foe, why:why || '', short:short || text }); };
+  function pickTarget(a, known) {
+    let foes = S.board.filter(f => f.side !== a.side && dist(a, f) === 1 && !(known && f.ambush && !S.scout));
     if (!foes.length && KIND[a.type] === 'missile') foes = S.board.filter(f => f.side !== a.side && !f.ambush && dist(a, f) <= range(a));
     return foes.sort((x, y) => counter(KIND[a.type], KIND[y.type]) * flankBonus(y, angle(y, a)) - counter(KIND[a.type], KIND[x.type]) * flankBonus(x, angle(x, a)) || x.men - y.men)[0];
   }
@@ -243,16 +292,16 @@ const CardWar = (() => {
     for (const a of side(s)) {
       if (a.dead || a.panic) continue;
       const d = pickTarget(a); if (!d) continue;
-      const from = angle(d, a), shot = dist(a, d) > 1, charge = KIND[a.type] === 'horse' && a.moved;
-      a.face = dirTo(a, d); a.used = d.used = true; a.fought = d.fought = true; a.ambush = d.ambush = false;
-      const hit = strike(a, d, flankBonus(d, from) * (charge ? 1.25 : 1) * (a.charge ? 1.5 : 1) * (KIND[a.type] === 'missile' && !shot ? .6 : 1));
-      // the defender hits back, much less well if taken from the side or behind
-      const back = shot ? null : strike(d, a, from === 'front' ? .7 : PIKES.includes(d.type) ? .25 : .4);
+      const c = clash(a, d), { from, shot, charge } = c;
+      a.face = dirTo(a, d);
+      const hit = strike(a, d, c.extra), back = c.back ? strike(d, a, c.back) : null;
+      a.used = d.used = true; a.fought = d.fought = true; a.ambush = d.ambush = false;
       const lost = loses(d, hit.n); a.dealt += lost;
-      let text = `${a.name} ${shot ? 'shoot' : charge ? 'charge' : 'attack'} ${s === 0 && !seen(d) ? 'the enemy' : d.name}${from === 'front' ? '' : from === 'side' ? ' in the flank' : ' in the rear'} (roll ${hit.roll}): ${lost} lost`;
+      let back_n = 0, text = `${a.name} ${shot ? 'shoot' : charge ? 'charge' : 'attack'} ${s === 0 && !seen(d) ? 'the enemy' : d.name}${from === 'front' ? '' : from === 'side' ? ' in the flank' : ' in the rear'} (roll ${hit.roll}): ${lost} lost`;
       S.flash = [{ u:d, n:lost, from, r:d.r, c:d.c }];
-      if (back && !d.panic) { const n = loses(a, back.n); d.dealt += n; text += `, ${n} lost in return`; S.flash.push({ u:a, n, r:a.r, c:a.c }); }
+      if (back) { const n = back_n = loses(a, back.n); d.dealt += n; text += `, ${n} lost in return`; S.flash.push({ u:a, n, r:a.r, c:a.c }); }
       S.log = text + '.' + (d.dead ? ` ${d.name} are destroyed!` : '') + (a.dead ? ` ${a.name} are destroyed!` : '');
+      note(S.log, s, chips(hit.why), `${a.name} → ${d.name}${from === 'front' ? '' : from === 'side' ? ' (flank)' : ' (rear)'}: <b>−${lost}</b>${back_n ? `, lost ${back_n}` : ''}${d.dead ? ' ☠' : ''}${a.dead ? ' · attacker ☠' : ''}`);
       render(); await wait(1100); S.flash = null;
       if (checkArmies()) return;
     }
@@ -266,7 +315,7 @@ const CardWar = (() => {
   }
   async function endTurn() {
     if (S.busy || S.over || S.phase !== 'play') return;
-    S.busy = true; S.sel = null;
+    S.busy = true; S.sel = null; S.pending = null; S.look = null;
     side(0).forEach(u => u.bonus = false);
     await attack(0); if (checkArmies()) return;
     hide(0); side(0).forEach(u => u.fresh = false); side(1).forEach(u => u.fought = false);
@@ -317,7 +366,7 @@ const CardWar = (() => {
       if (trick === 'snakes') S.log = `Greek snake jars! ${m.name} lose ${loses(m, m.men * .2)} men.`;
       if (trick === 'oxen') { m.panic = true; S.log = `Flaming oxen! ${m.name} panic and miss your next turn.`; }
       if (trick === 'eclipse') { S.eclipse = true; S.log = 'An eclipse! Nobody fights until your next turn ends.'; }
-      render(); await wait(1200); if (checkArmies()) return;
+      note(S.log, true); render(); await wait(1200); if (checkArmies()) return;
     }
     const moveOne = async u => {
       if (u.dead || u.panic) return;
@@ -402,13 +451,26 @@ const CardWar = (() => {
   function lookText() {
     const l = S.look;
     if (!l) return 'Tap a card or a square to read about it.';
+    if (l.report) return report(l.report);
+    if (l.move) return fromSquare(l.move.u, l.move.to, () => forecast(l.move.u)) + '<br><i>Tap the square again to move there.</i>';
+    if (l.versus) { const [a, d] = l.versus, k = KIND[a.type], dk = KIND[d.type], m = counter(k, dk);
+      return `<b>${esc(a.name)} against ${esc(d.name)}</b> (${d.men} men)<br>${chips([{ m, why:`${KINDS[k].name.toLowerCase()} vs ${KINDS[dk].name.toLowerCase()}` }].filter(x => x.m !== 1)) || 'Neither type has the upper hand.'}<br>Tap a yellow square beside it to see the forecast. Its side or back is best.`; }
     if (l.card) { const c = l.card;
       if (c.order) return `<b>${ORDERS[c.order].name}</b><br>${ORDERS[c.order].text}${ORDERS[c.order].target === 'none' ? '<br><i>Tap it again to play it.</i>' : ''}`;
       return unitText(c.unit); }
     const t = TERRAIN[S.city.map[l.r][l.c]], o = at(l.r, l.c), u = o && !(o.side === 1 && o.ambush && !S.scout) ? o : null;
     const camp = isCamp(l.r, l.c, 0) ? '<b>Your camp.</b> If they hold it 2 turns, you lose. ' : isCamp(l.r, l.c, 1) ? '<b>Their camp.</b> Hold it 2 turns to win. ' : '';
     const who = !u ? '' : u.side === 1 && !seen(u) ? 'Unknown enemy. Get closer or send scouts.<br>' : unitText(u) + '<br>';
+    const coming = u && u.side === 0 && !S.busy ? forecast(u) : '';
+    if (coming) return `${coming}<br><small>${u.moved ? 'Happens when you end your turn.' : 'If you stay here.'}</small>`;
     return `${who}${camp}<span>${t.icon} ${t.name}: ${t.note}</span>`;
+  }
+  const line = h => `<div class="ev ${h.foe ? 'foe' : ''}">${h.text}${h.why ? '<br>' + h.why : ''}</div>`;
+  const report = turn => '<b>The Greeks:</b> <small>(Log shows why)</small>' + S.history.filter(h => h.turn === turn && h.foe).map(h => `<div class="ev foe">${h.short}</div>`).join('');
+  function logPanel() {
+    let out = '', last = 0;
+    for (const h of [...S.history].reverse()) { if (h.turn !== last) { last = h.turn; out += `<h3>Turn ${h.turn}</h3>`; } out += line(h); }
+    return `<div class="veil"><div class="result logbox"><h2>Battle log</h2><button class="go" data-b="logclose">Close</button>${out || '<p>Nothing has happened yet.</p>'}</div></div>`;
   }
   function unitText(u) {
     const T = TYPES[u.type], K = KINDS[KIND[u.type]];
@@ -417,10 +479,11 @@ const CardWar = (() => {
   function render() {
     if (!S) return;
     const can = new Set(targets().map(p => p.r * N + p.c));
-    let cells = '';
+    let cells = '', mark = null;
+    if (S.pending) mark = fromSquare(S.pending.u, S.pending.to, () => pickTarget(S.pending.u, true));
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const t = TERRAIN[S.city.map[r][c]], u = at(r, c), f = S.flash && S.flash.find(f => f.r === r && f.c === c);
-      cells += `<div class="cell ${t.cls} ${(r + c) % 2 ? 'odd' : ''} ${can.has(r * N + c) ? 'can' : ''}" data-r="${r}" data-c="${c}">${t.icon ? `<span class="ground">${t.icon}</span>` : ''}${isCamp(r, c, 0) ? '<span class="camp mine">⛺</span>' : isCamp(r, c, 1) ? '<span class="camp theirs">⛺</span>' : ''}${u ? token(u) : ''}${f ? `<span class="dmg">-${f.n}</span>` : ''}</div>`;
+      cells += `<div class="cell ${t.cls} ${(r + c) % 2 ? 'odd' : ''} ${can.has(r * N + c) ? 'can' : ''} ${S.pending && S.pending.r === r && S.pending.c === c ? 'pending' : ''} ${mark && u === mark ? 'aim' : ''}" data-r="${r}" data-c="${c}">${t.icon ? `<span class="ground">${t.icon}</span>` : ''}${isCamp(r, c, 0) ? '<span class="camp mine">⛺</span>' : isCamp(r, c, 1) ? '<span class="camp theirs">⛺</span>' : ''}${u ? token(u) : ''}${f ? `<span class="dmg">-${f.n}</span>` : ''}</div>`;
     }
     const o = S.over, unitsLeft = side(1).length + S.foeDeck.length;
     const hand = S.phase === 'pick' ? S.offer.map((c, i) => handCard(c, i, 'data-k')).join('') : S.hand.map((c, i) => handCard(c, i)).join('');
@@ -437,10 +500,10 @@ const CardWar = (() => {
         <div class="look">${lookText()}</div>
         <div class="handhead">${S.phase === 'pick' ? `👇 Take <b>${2 - S.picked.length}</b>: tap to read, tap again to take` : S.phase === 'discard' ? '👇 Tap to read, tap again to throw away' : `Hand ${S.hand.length}/${HAND_MAX} · cards left to play <b>${S.plays}</b> · units still to move <b>${side(0).filter(canMove).length}</b>`}</div>
         <div class="hand">${hand || '<i>No cards in hand.</i>'}</div>
-        <div class="buttons">${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="help">Rules</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
-      </div></div>${over}`;
+        <div class="buttons">${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help">Rules</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
+      </div></div>${over}${S.showLog && !o ? logPanel() : ''}`;
   }
-  const RULES = 'Each turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
@@ -449,6 +512,8 @@ const CardWar = (() => {
     if (!S) return;
     if (b === 'leave') return leave();
     if (b === 'help') return window.alert(RULES);
+    if (b === 'log' || b === 'logclose') { S.showLog = b === 'log'; return render(); }
+    if (S.showLog && !S.over) return;
     if (b === 'end') return endTurn();
     if (b === 'fort') return fortify();
     if (b === 'quit') { if (S.busy) return; if (S.turn === 1 && !S.over) return leave(); if (window.confirm('Leave the battle? It counts as a defeat.')) finish(false, 'You left the field.'); return; }
@@ -460,7 +525,7 @@ const CardWar = (() => {
   }
   function pickCard(i) {
     const card = S.hand[i]; if (!card) return;
-    S.look = { card };
+    S.look = { card }; S.pending = null;
     if (S.busy) return render();
     const again = S.sel && S.sel.hand === i, atOnce = card.order && ORDERS[card.order].target === 'none';
     if (S.phase === 'discard') {
@@ -473,13 +538,19 @@ const CardWar = (() => {
     render();
   }
   function tap(r, c) {
-    const u = at(r, c);
-    S.look = { r, c };
+    const u = at(r, c), pending = S.pending;
+    S.look = { r, c }; S.pending = null;
     if (S.busy || S.phase !== 'play') return render();
     if (S.sel && targets().some(p => p.r === r && p.c === c)) {
-      if (S.sel.board) { const to = reach(S.sel.board).find(p => p.r === r && p.c === c); move(S.sel.board, to); S.sel = null; return render(); }
+      if (S.sel.board) {
+        const me = S.sel.board, to = reach(me).find(p => p.r === r && p.c === c), again = pending && pending.u === me && pending.r === r && pending.c === c;
+        // a move that leads to a fight shows the forecast first
+        if (!again && !u && near(me, to).length) { S.pending = { r, c, u:me, to }; S.look = { move:{ u:me, to } }; return render(); }
+        move(me, to); S.sel = null; S.look = { r:me.r, c:me.c }; return render();
+      }
       return playCard({ r, c });
     }
+    if (S.sel && S.sel.board && u && u.side === 1 && visible(u)) { S.look = { versus:[S.sel.board, u] }; return render(); }
     S.sel = u && u.side === 0 && !(S.sel && S.sel.board === u) ? { board:u } : null;
     render();
   }
