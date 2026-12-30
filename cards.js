@@ -39,8 +39,10 @@ const CardWar = (() => {
     chickens:{ name:'Sacred chickens', target:'none', art:'chickens', text:'A good omen: draw 2 more cards.', weird:true },
   };
   let S = null, fast = false, uid = 0;
-  const rand = a => a[Math.random() * a.length | 0], die = () => 1 + (Math.random() * 6 | 0), wait = ms => new Promise(r => setTimeout(r, fast ? 0 : ms));
-  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  /* the battle's own dice: their state is saved, so reloading or undoing never rolls them again */
+  const rng = () => { let t = S.seed = (S.seed + 0x6D2B79F5) | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const rand = a => a[rng() * a.length | 0], die = () => 1 + (rng() * 6 | 0), wait = ms => new Promise(r => setTimeout(r, fast ? 0 : ms));
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rng() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const root = () => document.getElementById('cardwar');
   const progress = () => army.greek || 0;
   const dist = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c);
@@ -77,18 +79,66 @@ const CardWar = (() => {
     const mine = army.units.slice(0, UNIT_CARDS).map(u => unit(0, u.type, u.name, u.men, u.xp, u));
     const levy = ['hastati','equites','cretans','hastati','principes','gauls','hastati','triarii'];
     for (let i = 0; mine.length < UNIT_CARDS; i++) { const t = levy[i % levy.length]; mine.push(unit(0, t, 'Levy ' + TYPES[t].label + ' ' + (i + 1), TYPES[t].men, 0, null)); }
+    S = { seed: Math.random() * 4294967296 | 0 };
     const deck = shuffle([...mine.map(u => ({ unit:u })), ...Object.keys(ORDERS).map(k => ({ order:k }))]);
     // the opening draw always holds at least two units
     for (let i = 0; i < 2; i++) if (!deck[i].unit) { const j = deck.findIndex((d, n) => n > 2 && d.unit); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     const foes = city.foes.map(t => unit(1, t, TYPES[t].label + ' ' + (count[t] = (count[t] || 0) + 1), TYPES[t].men, city.ai > .8 ? RANKS[1].xp : 0, null));
-    S = { city, turn:0, board:[], deck, hand:[], foeDeck: shuffle(foes), hold:[0,0], phase:'play', offer:[], picked:[], plays:0, sel:null, look:null, over:null, busy:false, scout:false, eclipse:false, log:'', flash:null, history:[], pending:null, showLog:false };
-    S.mine = mine;     // remembered so that experience can be handed out afterwards
+    const foeDeck = shuffle(foes);
+    S = { seed:S.seed, city, turn:0, board:[], deck, hand:[], foeDeck, hold:[0,0], phase:'play', offer:[], picked:[], plays:0, sel:null, look:null, over:null, busy:false, scout:false, eclipse:false, log:'', flash:null, history:[], pending:null, showLog:false, trail:[], undo:[] };
+    S.mine = mine; S.foes = foes;     // remembered so that experience can be handed out afterwards
     newTurn();
+  }
+
+  /* ----- saving the battle, and taking a move back ----- */
+  const KEY = 'legion-battle-v1';
+  const KEEP = ['seed','turn','hold','phase','picked','plays','over','scout','eclipse','log','history','trail'];
+  function snapshot() {
+    const id = u => u.id, card = c => c.unit ? { u:c.unit.id } : { order:c.order };
+    const d = { v:1, city:CITIES.indexOf(S.city), units:[...S.mine, ...S.foes].map(u => ({ ...u, src: u.src && !S.over ? army.units.indexOf(u.src) : null })),
+      mine:S.mine.map(id), foes:S.foes.map(id), board:S.board.map(id), foeDeck:S.foeDeck.map(id), deck:S.deck.map(card), hand:S.hand.map(card), offer:S.offer.map(card) };
+    KEEP.forEach(k => d[k] = S[k]);
+    return JSON.stringify(d);
+  }
+  function restore(json) {
+    const d = JSON.parse(json); if (d.v !== 1 || !CITIES[d.city]) throw new Error('old save');
+    const byId = new Map(d.units.map(u => [u.id, { ...u, src: u.src === null ? null : army.units[u.src] }]));
+    const pick = i => { const u = byId.get(i); if (!u) throw new Error('broken save'); return u; };
+    const card = c => c.order ? { order:c.order } : { unit:pick(c.u) };
+    const next = { city:CITIES[d.city], mine:d.mine.map(pick), foes:d.foes.map(pick), board:d.board.map(pick), foeDeck:d.foeDeck.map(pick), deck:d.deck.map(card), hand:d.hand.map(card), offer:d.offer.map(card),
+      sel:null, look:null, pending:null, flash:null, busy:false, showLog:false, undo: S ? S.undo : [] };
+    KEEP.forEach(k => next[k] = d[k]);
+    S = next; uid = Math.max(uid, ...byId.keys());
+  }
+  const forget = () => { try { localStorage.removeItem(KEY); } catch (e) {} };
+  function keep() { if (S && !S.busy) try { localStorage.setItem(KEY, snapshot()); } catch (e) {} }
+  /* after a reload: carry on where the battle was */
+  function resume() {
+    let json = null; try { json = localStorage.getItem(KEY); } catch (e) {}
+    if (!json) return false;
+    try { S = null; restore(json); } catch (e) { S = null; forget(); return false; }
+    chosen = CITIES.indexOf(S.city);
+    document.getElementById('camp').style.display = 'none'; root().style.display = 'block';
+    render(); return true;
+  }
+  /* a move can be taken back unless it showed you something new */
+  const sighted = () => side(1).filter(seen).map(u => u.id);
+  function act(fn, final) {
+    const before = snapshot(), known = new Set(sighted()), hidden = side(1).filter(u => u.ambush).length, stack = S.undo;
+    fn();
+    if (!S || S.over) return;
+    const learned = final || sighted().some(i => !known.has(i)) || side(1).filter(u => u.ambush).length < hidden;
+    if (learned) stack.length = 0; else stack.push(before);
+    render();
+  }
+  function undo() {
+    if (!S || S.busy || S.over || !S.undo.length) return;
+    restore(S.undo.pop()); S.log = 'Taken back.'; render();
   }
 
   /* ----- your turn ----- */
   function newTurn() {
-    S.turn++; S.plays = PLAYS; side(0).forEach(u => u.fought = false); S.sel = null; S.scout = false;
+    S.turn++; S.plays = PLAYS; S.undo.length = 0; side(0).forEach(u => u.fought = false); S.sel = null; S.scout = false;
     side(0).forEach(u => { u.moved = false; u.bonus = false; u.charge = false; u.guard = false; });
     if (campHeld(0)) return;
     drawCards();
@@ -113,7 +163,7 @@ const CardWar = (() => {
     if (!S.sel || S.sel.offer !== i) { S.sel = { offer:i }; return render(); }
     S.sel = null; S.offer.splice(i, 1); S.picked.push(card); S.hand.push(card);
     if (S.picked.length === 2) {
-      S.offer.forEach(back => S.deck.splice(Math.random() * (S.deck.length + 1) | 0, 0, back));
+      S.offer.forEach(back => S.deck.splice(rng() * (S.deck.length + 1) | 0, 0, back));
       S.offer = []; S.look = null; afterKeep();
     } else S.log = 'Now choose one more.';
     render();
@@ -167,6 +217,9 @@ const CardWar = (() => {
   function fortify() {
     const u = S.sel && S.sel.board;
     if (!u || S.busy || S.over || S.phase !== 'play' || !canMove(u)) return;
+    act(() => dig(u));
+  }
+  function dig(u) {
     u.fort = true; u.moved = true; u.bonus = false; u.used = true; S.sel = null; S.look = { r:u.r, c:u.c };
     S.log = `${u.name} dig in${ground(u) === 'h' ? ' on the hill' : ''}.`; note(S.log); S.pending = null; render();
   }
@@ -198,6 +251,8 @@ const CardWar = (() => {
     if (u.men < breaks) { u.dead = true; S.board.splice(S.board.indexOf(u), 1); }
     return n;
   }
+  /* scouts, chickens and an elephant tell you things, so they cannot be taken back */
+  function play(p) { const k = S.hand[S.sel.hand].order; act(() => playCard(p), k === 'scouts' || k === 'chickens' || k === 'elephant'); }
   function playCard(p) {
     const i = S.sel.hand, card = S.hand[i];
     S.hand.splice(i, 1); S.plays--; S.sel = null;
@@ -315,7 +370,7 @@ const CardWar = (() => {
   }
   async function endTurn() {
     if (S.busy || S.over || S.phase !== 'play') return;
-    S.busy = true; S.sel = null; S.pending = null; S.look = null;
+    S.busy = true; S.sel = null; S.pending = null; S.look = null; S.undo.length = 0; S.trail = [];
     side(0).forEach(u => u.bonus = false);
     await attack(0); if (checkArmies()) return;
     hide(0); side(0).forEach(u => u.fresh = false); side(1).forEach(u => u.fought = false);
@@ -335,7 +390,7 @@ const CardWar = (() => {
   }
   function scoreSquare(u, p) {
     const smart = S.city.ai, goal = CAMP[0], here = { r:p.r, c:p.c };
-    let v = -walk(here, goal) * (.6 + smart * .4) + Math.random() * (2.2 - smart * 1.6);
+    let v = -walk(here, goal) * (.6 + smart * .4) + rng() * (2.2 - smart * 1.6);
     if (isCamp(p.r, p.c, 0)) v += 20;
     const intruder = side(0).find(m => dist(m, CAMP[1]) <= 2);
     if (intruder) v += (6 - dist(here, intruder)) * (.6 + smart);
@@ -358,10 +413,11 @@ const CardWar = (() => {
       const free = deploySquares(1); if (!S.foeDeck.length || !free.length) break;
       const u = S.foeDeck.shift();
       const p = free.map(q => ({ q, v: scoreSquare(u, q) })).sort((a, b) => b.v - a.v)[0].q;
-      u.r = p.r; u.c = p.c; u.face = 2; u.moved = false; S.board.push(u); fresh.push(u);
+      u.r = p.r; u.c = p.c; u.face = 2; u.moved = false; S.board.push(u); fresh.push(u); S.trail.push({ id:u.id, from:null, to:{ r:u.r, c:u.c } });
     }
+    if (fresh.length) { render(); await wait(500); }
     // a cunning city plays the odd trick
-    if (side(0).length && Math.random() < S.city.ai * .22) {
+    if (side(0).length && rng() < S.city.ai * .22) {
       const m = rand(side(0)), trick = rand(['snakes','oxen','eclipse']);
       if (trick === 'snakes') S.log = `Greek snake jars! ${m.name} lose ${loses(m, m.men * .2)} men.`;
       if (trick === 'oxen') { m.panic = true; S.log = `Flaming oxen! ${m.name} panic and miss your next turn.`; }
@@ -375,11 +431,15 @@ const CardWar = (() => {
       const best = isCamp(u.r, u.c, 0) ? options[0] : options.map(q => ({ q, v: scoreSquare(u, q) })).sort((a, b) => b.v - a.v)[0].q;
       if (best.stay) return false;
       const stop = at(best.r, best.c) ? best.from : best;
-      u.r = stop.r; u.c = stop.c; u.face = best.face; u.moved = true; u.fort = false; u.ambush = false; springAmbush(u); render(); await wait(S.flash ? 1100 : 350); return true;
+      const from = { r:u.r, c:u.c };
+      u.r = stop.r; u.c = stop.c; u.face = best.face; u.moved = true; u.fort = false; u.ambush = false;
+      let t = S.trail.find(t => t.id === u.id); if (!t) S.trail.push(t = { id:u.id, from });
+      t.to = { r:u.r, c:u.c };
+      springAmbush(u); render(); await wait(S.flash ? 1100 : 650); return true;
     };
     side(1).forEach(u => u.moved = false);
     for (const u of fresh) await moveOne(u);
-    for (const u of side(1).filter(u => !fresh.includes(u)).sort((a, b) => dist(a, CAMP[0]) - dist(b, CAMP[0]) + (Math.random() - .5) * 4)) {
+    for (const u of side(1).filter(u => !fresh.includes(u)).sort((a, b) => dist(a, CAMP[0]) - dist(b, CAMP[0]) + (rng() - .5) * 4)) {
       if (!engaged(u)) await moveOne(u);
       if (S.over) return;
     }
@@ -414,7 +474,7 @@ const CardWar = (() => {
       taken = rand(fought.length ? fought : army.units); army.units.splice(army.units.indexOf(taken), 1);
     }
     save();
-    S.over = { won, why, pay, news, taken, choices }; S.busy = false; S.sel = null; render();
+    S.over = { won, why, pay, news, taken, choices }; S.busy = false; S.sel = null; S.undo.length = 0; S.trail = []; render();
   }
   function capture(type) {
     if (type) {
@@ -428,7 +488,7 @@ const CardWar = (() => {
   function leave() {
     const o = S && S.over, city = S && S.city.name; root().style.display = 'none';
     const msg = !o ? '' : `${o.won ? 'Victory at' : 'Defeat at'} ${city}. You receive ${o.pay} aurei.<br>${o.taken ? `The Greeks carry off <b>${esc(o.taken.name)}</b>.<br>` : ''}${o.news.join('<br>')}`;
-    S = null; chosen = null; showCamp(msg);
+    S = null; chosen = null; forget(); showCamp(msg);
   }
 
   /* ----- drawing ----- */
@@ -442,9 +502,9 @@ const CardWar = (() => {
   }
   function token(u) {
     if (u.side === 1 && u.ambush && !S.scout) return '';
-    if (u.side === 1 && !seen(u)) return '<div class="tok foe hidden">?</div>';
+    if (u.side === 1 && !seen(u)) return `<div class="tok foe hidden" data-u="${u.id}">?</div>`;
     const hit = S.flash && S.flash.find(f => f.u === u);
-    return `<div class="tok ${u.side ? 'foe' : 'me'} ${S.sel && S.sel.board === u ? 'sel' : ''} ${hit ? 'hit' : ''} ${u.panic ? 'panic' : ''} ${u.side === 0 && canMove(u) && !S.busy && S.phase === 'play' ? 'ready' : ''}">${CardArt.unit(u.type)}
+    return `<div data-u="${u.id}" class="tok ${u.side ? 'foe' : 'me'} ${S.sel && S.sel.board === u ? 'sel' : ''} ${hit ? 'hit' : ''} ${u.panic ? 'panic' : ''} ${u.side === 0 && canMove(u) && !S.busy && S.phase === 'play' ? 'ready' : ''}">${CardArt.unit(u.type)}
       <span class="kind">${KINDS[KIND[u.type]].icon}</span>${u.ambush ? '<span class="buff">🌿</span>' : u.fort ? '<span class="buff">🏰</span>' : u.guard ? '<span class="buff">🛡</span>' : u.charge ? '<span class="buff">⚡</span>' : u.panic ? '<span class="buff">🔥</span>' : u.rank ? `<span class="buff">${'★'.repeat(u.rank)}</span>` : ''}
       <span class="face f${u.face}"></span><span class="men"><i style="width:${u.men / u.max * 100}%"></i><em>${u.men}</em></span></div>`;
   }
@@ -476,8 +536,34 @@ const CardWar = (() => {
     const T = TYPES[u.type], K = KINDS[KIND[u.type]];
     return `<b>${esc(u.name)}</b> · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max} · ${KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}`;
   }
+  /* arrows for the moves the Greeks have just made */
+  function trails() {
+    let out = '';
+    for (const t of S.trail) {
+      const u = S.board.find(u => u.id === t.id); if (u && u.ambush && !S.scout) continue;
+      const x = t.to.c + .5, y = t.to.r + .5;
+      if (!t.from) { out += `<circle cx="${x}" cy="${y}" r=".47" class="new"/>`; continue; }
+      const a = t.from.c + .5, b = t.from.r + .5, len = Math.hypot(x - a, y - b); if (!len) continue;
+      const dx = (x - a) / len, dy = (y - b) / len, ex = x - dx * .42, ey = y - dy * .42;
+      out += `<circle cx="${a}" cy="${b}" r=".11"/><line x1="${a}" y1="${b}" x2="${ex}" y2="${ey}"/><path d="M${ex + dx * .13} ${ey + dy * .13} L${ex - dy * .14} ${ey + dx * .14} L${ex + dy * .14} ${ey - dx * .14}Z"/>`;
+    }
+    return out ? `<svg class="trails" viewBox="0 0 6 6">${out}</svg>` : '';
+  }
+  const places = () => new Map([...root().querySelectorAll('.tok[data-u]')].map(e => [e.dataset.u, e.getBoundingClientRect()]));
+  function slide(old) {
+    if (fast || !old.size) return;
+    root().querySelectorAll('.tok[data-u]').forEach(e => {
+      if (!e.animate) return;
+      const was = old.get(e.dataset.u), now = e.getBoundingClientRect();
+      if (!was) return void e.animate([{ transform:'scale(1.7)', opacity:0 }, { transform:'none', opacity:1 }], { duration:350 });
+      const x = was.left - now.left, y = was.top - now.top; if (Math.abs(x) < 2 && Math.abs(y) < 2) return;
+      const cell = e.parentNode; cell.classList.add('sliding');
+      e.animate([{ transform:`translate(${x}px,${y}px)` }, { transform:'none' }], { duration:480, easing:'ease-in-out' }).onfinish = () => cell.classList.remove('sliding');
+    });
+  }
   function render() {
     if (!S) return;
+    const old = places();
     const can = new Set(targets().map(p => p.r * N + p.c));
     let cells = '', mark = null;
     if (S.pending) mark = fromSquare(S.pending.u, S.pending.to, () => pickTarget(S.pending.u, true));
@@ -494,16 +580,17 @@ const CardWar = (() => {
     const held = S.hold[0] ? '⛺ You hold their camp: one more turn!' : side(1).some(u => isCamp(u.r, u.c, 0)) ? '⚠ An enemy is in your camp!' : '';
     root().innerHTML = `<div class="game ${S.phase}">
       <div class="top"><b>${S.city.name}</b><span>Turn ${S.turn}</span><span>Enemy units left ${unitsLeft}</span><span>Deck ${S.deck.length}</span></div>
-      <div class="board">${cells}</div>
+      <div class="board">${cells}${trails()}</div>
       <div class="side">
         <div class="log">${held ? `<b>${held}</b> ` : ''}${S.log}</div>
         <div class="look">${lookText()}</div>
         <div class="handhead">${S.phase === 'pick' ? `👇 Take <b>${2 - S.picked.length}</b>: tap to read, tap again to take` : S.phase === 'discard' ? '👇 Tap to read, tap again to throw away' : `Hand ${S.hand.length}/${HAND_MAX} · cards left to play <b>${S.plays}</b> · units still to move <b>${side(0).filter(canMove).length}</b>`}</div>
         <div class="hand">${hand || '<i>No cards in hand.</i>'}</div>
-        <div class="buttons">${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help">Rules</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
+        <div class="buttons">${S.undo.length && !S.busy && !S.over ? '<button data-b="undo">↶ Undo</button>' : ''}${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help" title="Rules" aria-label="Rules">❓</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}`;
+    slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
@@ -514,6 +601,7 @@ const CardWar = (() => {
     if (b === 'help') return window.alert(RULES);
     if (b === 'log' || b === 'logclose') { S.showLog = b === 'log'; return render(); }
     if (S.showLog && !S.over) return;
+    if (b === 'undo') return undo();
     if (b === 'end') return endTurn();
     if (b === 'fort') return fortify();
     if (b === 'quit') { if (S.busy) return; if (S.turn === 1 && !S.over) return leave(); if (window.confirm('Leave the battle? It counts as a defeat.')) finish(false, 'You left the field.'); return; }
@@ -532,7 +620,7 @@ const CardWar = (() => {
       if (!again) { S.sel = { hand:i }; return render(); }
       S.hand.splice(i, 1); S.sel = null; S.look = null; afterKeep(); return render();
     }
-    if (again && atOnce && S.plays > 0) return playCard(null);
+    if (again && atOnce && S.plays > 0) return play(null);
     S.sel = again ? null : { hand:i };
     if (S.sel && S.plays < 1) S.log = `You have already played ${PLAYS} cards this turn.`;
     render();
@@ -546,14 +634,14 @@ const CardWar = (() => {
         const me = S.sel.board, to = reach(me).find(p => p.r === r && p.c === c), again = pending && pending.u === me && pending.r === r && pending.c === c;
         // a move that leads to a fight shows the forecast first
         if (!again && !u && near(me, to).length) { S.pending = { r, c, u:me, to }; S.look = { move:{ u:me, to } }; return render(); }
-        move(me, to); S.sel = null; S.look = { r:me.r, c:me.c }; return render();
+        return act(() => { move(me, to); S.sel = null; S.look = { r:me.r, c:me.c }; });
       }
-      return playCard({ r, c });
+      return play({ r, c });
     }
     if (S.sel && S.sel.board && u && u.side === 1 && visible(u)) { S.look = { versus:[S.sel.board, u] }; return render(); }
     S.sel = u && u.side === 0 && !(S.sel && S.sel.board === u) ? { board:u } : null;
     render();
   }
-  return { campaign, choose, click, CITIES, get state() { return S; }, set fast(v) { fast = v; }, battle, tap, pickCard, pickOffer, fortify, endTurn, targets, reach, canMove, capture, leave };
+  return { campaign, choose, click, CITIES, get state() { return S; }, set fast(v) { fast = v; }, battle, tap, pickCard, pickOffer, fortify, endTurn, targets, reach, canMove, capture, leave, resume, undo };
 })();
 document.getElementById('cardwar').addEventListener('click', CardWar.click);

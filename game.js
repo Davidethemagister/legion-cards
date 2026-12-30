@@ -98,4 +98,4 @@ $('camp').addEventListener('click', e => {
 });
 
 load();
-window.addEventListener('DOMContentLoaded', () => showCamp());
+window.addEventListener('DOMContentLoaded', () => { showCamp(); CardWar.resume(); });
