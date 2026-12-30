@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legion - the card war</title>
+<style>
+body{margin:0;background:#17130f radial-gradient(ellipse at top,#3a2a1c,#14100c 75%);min-height:100vh;color:#f3e7c8;font-family:Georgia,serif;text-align:center}
+button{background:linear-gradient(#4a3825,#32251a);color:#f3e7c8;border:2px solid #8d7753;padding:6px 11px;margin:2px;font-family:inherit;cursor:pointer}
+button:hover:not(:disabled){filter:brightness(1.3)}button:disabled{opacity:.4;cursor:default}
+button.go{background:linear-gradient(#c4332a,#7d1b16);border-color:#f0c541;font-size:17px;padding:11px 18px;white-space:nowrap}
+header{display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;background:linear-gradient(#9c2a22,#6d1712);border-bottom:5px solid #f0c541;padding:10px;box-shadow:0 4px 14px #0008}
+header img{image-rendering:pixelated;height:44px}
+h1{margin:0;color:#ffe27a;font-size:28px;letter-spacing:2px;text-shadow:2px 2px 0 #3a0c09}
+.stats{font-size:14px}
+h2{color:#ffe27a;font-size:16px;margin:4px 0 8px;letter-spacing:1px}
+.report{max-width:700px;margin:10px auto 0;background:#e6d4a8;color:#3a2a14;border:3px solid #8d7753;padding:8px}
+main{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-items:flex-start;padding:14px}
+section{width:min(760px,96vw)}
+.map{position:relative;width:100%;aspect-ratio:320/220;background-size:100% 100%;image-rendering:pixelated;border:6px ridge #b8945a;box-sizing:border-box;box-shadow:0 6px 18px #000a}
+.sea{position:absolute;font-style:italic;color:#d5e6ee;font-size:15px;letter-spacing:1px}
+.place{position:absolute;transform:translate(-50%,40%);margin:0;padding:2px 7px;font-size:12px;white-space:nowrap;background:#3a3a36}
+.place.owned{background:#8f231c}.place.open{background:#2a558f}.place.chosen{border-color:#ffe27a;color:#ffe27a}
+.scroll{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;margin-top:10px;padding:10px 14px;background:linear-gradient(90deg,#d8c393,#efe0b8,#d8c393);color:#3a2a14;border:3px solid #8d7753}
+aside{width:min(520px,96vw);background:#231a12;border:4px ridge #8d7753;padding:8px;box-sizing:border-box}
+.roster{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{display:flex;gap:8px;text-align:left;font-size:13px;background:linear-gradient(#3b2d1e,#2a1f15);border:2px solid #8d7753;border-top:5px solid #9c2a22;padding:7px}
+.card img{width:48px;height:48px;image-rendering:pixelated;background:#6f9444;border:2px solid #f0c541;flex:none}
+.card b{color:#ffe27a}.stars{color:#ffd23f}.card button{font-size:11px;padding:3px 7px}
+.hp{position:relative;height:13px;background:#14100c;margin:3px 0;width:100%;min-width:120px}
+.hp i{position:absolute;inset:0 auto 0 0;background:#3f8f3a}.hp span{position:relative;display:block;font-size:10px;line-height:13px;text-align:center}
+.card>div{flex:1}
+.shop{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.hire{display:flex;align-items:center;gap:6px;text-align:left;width:164px;margin:0}
+.hire img{width:32px;height:32px;image-rendering:pixelated}
+.tips{font-size:12px;color:#a8997a;margin:0 0 14px}
+#battle{display:none}
+#bar{padding:4px}#info{font-size:13px;min-height:18px;color:#cbbd9a}
+canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image-rendering:pixelated;cursor:crosshair}
+#cardwar{display:none;padding:6px;box-sizing:border-box;min-height:100vh;touch-action:manipulation}
+.veil{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:9;overflow:auto}
+.result{background:#2a1f15;border:5px ridge #d9a520;border-radius:14px;padding:14px 20px;max-width:92vw;max-height:92vh;overflow:auto}.choose{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.greek{margin:0 0 10px!important;background:linear-gradient(90deg,#9fbede,#dbe8f6,#9fbede)}
+/* campaign map */
+.campaign{max-width:760px;margin:auto}
+.italy{position:relative;width:100%;aspect-ratio:100/80;max-height:50vh;margin:auto;border:6px ridge #b8945a;box-sizing:border-box}.italy svg{width:100%;height:100%;display:block}
+.town{position:absolute;transform:translate(-50%,-50%);margin:0;white-space:nowrap;background:#3a3a36;font-size:14px;padding:6px 8px}.town.chosen{border-color:#ffe27a;color:#ffe27a;box-shadow:0 0 12px #ffe27a}.town.won{background:#8f231c}
+.brief{display:flex;gap:12px;align-items:center;text-align:left;margin:8px 0;padding:8px;background:#e6d4a8;color:#3a2a14;border:3px solid #8d7753}
+.mini{display:grid;grid-template-columns:repeat(6,18px);grid-auto-rows:18px;flex:none;border:2px solid #3a2a14}.mini i{font-size:11px;line-height:18px;font-style:normal;overflow:hidden}
+.plain{background:#7d9c46}.hill{background:#a48d52}.wood{background:#3c6432}.marsh{background:#6d6a45}.river{background:#2f6fa8}
+/* battle: board on the left, cards on the right */
+.game{--cell:min(calc((100vh - 52px)/6),calc((100vw - 390px)/6),118px);display:grid;grid-template-columns:auto minmax(300px,440px);grid-template-rows:auto 1fr;gap:6px 12px;justify-content:center}
+.top{grid-column:1/-1;display:flex;gap:16px;justify-content:center;align-items:baseline;font-size:14px;flex-wrap:wrap}.top b{color:#ffe27a;font-size:19px;letter-spacing:2px}
+.board{display:grid;grid-template-columns:repeat(6,var(--cell));grid-auto-rows:var(--cell);border:4px ridge #b8945a;align-self:start}
+.cell{position:relative;cursor:pointer;overflow:hidden}.cell.odd{filter:brightness(.92)}
+.ground{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*.46);opacity:.9}
+.camp{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*.6)}.camp.mine{box-shadow:inset 0 0 0 3px #e0392b}.camp.theirs{box-shadow:inset 0 0 0 3px #3f8fe8}
+.cell.can::after{content:'';position:absolute;inset:2px;border:3px solid #ffe27a;border-radius:6px;background:#ffe27a40;animation:pulse 1s ease-in-out infinite alternate;pointer-events:none;z-index:3}
+.tok{position:absolute;inset:5%;border:3px solid #e0392b;border-radius:7px;overflow:hidden;background:#000;box-shadow:0 2px 6px #000a;z-index:1}.tok.foe{border-color:#3f8fe8}
+.tok svg{width:100%;height:100%;display:block}.tok.sel{border-color:#ffe27a;box-shadow:0 0 0 2px #ffe27a,0 0 14px #ffe27a}.tok.ready{box-shadow:0 0 9px 2px #fff8}
+.tok.hidden{background:repeating-linear-gradient(45deg,#1c3e6e 0 6px,#24508f 6px 12px);color:#ffe27a;font:bold calc(var(--cell)*.5) Georgia;display:flex;align-items:center;justify-content:center}
+.tok.hit{animation:shake .45s}.tok.panic{filter:saturate(.3)}
+.tok .kind,.tok .buff{position:absolute;top:0;font-size:calc(var(--cell)*.17);line-height:1.2;background:#f4e6c1;color:#2b1a0a;padding:0 2px}.tok .kind{left:0;border-radius:0 0 6px 0}.tok .buff{right:0;border-radius:0 0 0 6px;color:#a06a00}
+.tok .men{position:absolute;left:0;right:0;bottom:0;height:calc(var(--cell)*.17);background:#3a1a14}.tok .men i{position:absolute;inset:0 auto 0 0;background:#3f9a3a}.tok .men em{position:relative;display:block;font-style:normal;color:#fff;font-size:calc(var(--cell)*.15);line-height:calc(var(--cell)*.17)}
+.face{position:absolute;background:#ffd23f;z-index:2}.face.f0{left:22%;right:22%;top:0;height:5px}.face.f2{left:22%;right:22%;bottom:calc(var(--cell)*.17);height:5px}.face.f1{top:22%;bottom:22%;right:0;width:5px}.face.f3{top:22%;bottom:22%;left:0;width:5px}
+.dmg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:bold calc(var(--cell)*.42) Georgia;color:#fff;text-shadow:0 0 6px #c00,0 0 12px #c00,2px 2px 0 #000;z-index:4;animation:rise 1.1s ease-out forwards;pointer-events:none}
+.side{display:flex;flex-direction:column;gap:6px;min-width:0}
+.log{min-height:34px;font-size:14px;color:#ffe9b0;line-height:1.25}
+.look{font-size:14px;line-height:1.35;background:#f4e6c1;color:#2b1a0a;border-radius:8px;padding:6px 8px;min-height:56px}
+.handhead{font-size:13px;color:#cbbd9a}.pick .handhead,.discard .handhead{color:#ffe27a;font-size:15px}
+.hand{display:flex;gap:6px;overflow-x:auto;padding:8px 6px;background:linear-gradient(#2a1f15,#1a130d);border:3px solid #8d7753;border-radius:10px;justify-content:safe center}.pick .hand,.discard .hand{border-color:#ffe27a;box-shadow:0 0 14px #ffe27a}
+.tc{position:relative;flex:0 0 108px;width:108px;height:160px;display:flex;flex-direction:column;box-sizing:border-box;padding:4px;border-radius:9px;background:linear-gradient(160deg,#c98d4f,#6e4421 55%,#b97b3f);box-shadow:0 4px 9px #000a;cursor:pointer;text-align:center;color:#2b1a0a}
+.tc.r1{background:linear-gradient(160deg,#f4f7fb,#8d99a8 55%,#dde4ee)}.tc.r2{background:linear-gradient(115deg,#fff3b0,#d29a1e 35%,#fff7c8 50%,#c0850f 70%,#ffe27a)}
+.tc.order{background:linear-gradient(160deg,#e9d9ae,#8a6d35 55%,#d8bd7a)}.tc.weird{background:linear-gradient(160deg,#d9b3ff,#4a1f7a 55%,#b06ae8)}
+.tc.sel{box-shadow:0 0 0 3px #ffe27a,0 0 14px #ffe27a;transform:translateY(-5px)}
+.tc .art{flex:1;min-height:0;border-radius:6px 6px 0 0;overflow:hidden;border:1.5px solid #2b1a0a;background:#000}.tc .art svg{width:100%;height:100%;display:block}
+.tc b{font-size:11.5px;line-height:1.15;background:#f4e6c1;padding:2px 1px}.tc small{font-size:11px;background:#f4e6c1;border-radius:0 0 5px 5px;padding-bottom:2px;white-space:nowrap}
+.tc .kind{position:absolute;top:2px;left:2px;width:22px;height:22px;line-height:22px;font-size:13px;border-radius:50%;background:#f4e6c1;border:1.5px solid #2b1a0a}
+.buttons{display:flex;gap:4px;justify-content:center;align-items:center}
+@keyframes pulse{to{opacity:.45}}
+@keyframes rise{0%{transform:scale(1.8);opacity:0}20%{opacity:1;transform:scale(1)}100%{transform:translateY(-35%);opacity:.15}}
+@keyframes shake{20%{transform:translateX(-5px) rotate(-3deg);filter:brightness(1.8) saturate(2)}45%{transform:translateX(4px) rotate(3deg)}70%{transform:translateX(-3px)}}
+/* phone held upright: board on top, cards below */
+@media (max-width:700px) and (orientation:portrait){
+  #cardwar{padding:3px}
+  .game{--cell:min(calc((100vw - 14px)/6),calc((100dvh - 354px)/6));display:flex;flex-direction:column;gap:4px}
+  .board{align-self:center}.top{gap:10px;font-size:12px}.top b{font-size:15px}
+  .side{gap:4px}.log{font-size:12.5px;min-height:31px}.look{font-size:13px;line-height:1.3;min-height:50px;padding:4px 6px}
+  .hand{padding:6px 4px}.tc{flex-basis:92px;width:92px;height:120px}.tc b{font-size:11px}
+  .buttons button{min-height:38px}
+}
+@media (max-height:500px){
+  #cardwar{padding:3px}
+  .game{--cell:calc((100dvh - 34px)/6);grid-template-columns:auto minmax(260px,420px);gap:2px 8px}
+  .top{font-size:12px}.top b{font-size:14px}
+  .side{gap:3px}.log{font-size:12px;min-height:28px}.look{font-size:12px;line-height:1.25;min-height:44px;padding:3px 6px}.handhead{font-size:12px}
+  .hand{padding:5px 4px}.tc{flex-basis:88px;width:88px;height:118px}.tc b{font-size:10px}.tc small{font-size:10px}.buttons button{padding:4px 10px}
+}
+@media (max-width:700px){
+  header{gap:6px;padding:6px}h1{font-size:21px;letter-spacing:1px}header img{height:30px}
+  main{padding:6px;gap:10px}.roster{grid-template-columns:1fr}
+  .card,.scroll,.stats,.tips{font-size:15px}.card button,.hp span{font-size:13px}.card button{padding:8px 12px}.hp{height:17px}.hp span{line-height:17px}
+  .hire{width:calc(50% - 4px);font-size:14px;min-height:48px}.scroll{flex-direction:column;text-align:center}
+  .map .place{font-size:10px;padding:5px 4px}.sea{font-size:11px}
+  .town{font-size:11px;padding:6px 5px}.mini{grid-template-columns:repeat(6,15px);grid-auto-rows:15px}.mini i{font-size:9px;line-height:15px}
+}
+.eagle{font-size:40px}.face-art{width:56px;height:56px;flex:none;border:2px solid #f0c541;border-radius:6px;overflow:hidden;display:block}.face-art svg{width:100%;height:100%;display:block}
+.card>.face-art{flex:0 0 56px}.hire .face-art{width:38px;height:38px;flex:none}.decknote{font-size:13px;color:#cbbd9a;margin:0 0 8px}.actions{margin-top:4px}
+</style>
+</head>
+<body>
+<div id="camp"></div>
+<div id="cardwar"></div>
+<script src="cardart.js"></script>
+<script src="game.js"></script>
+<script src="cards.js"></script>
+</body>
+</html>
