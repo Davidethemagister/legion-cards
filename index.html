@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1a130d">
+<link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
 <title>Legion - the card war</title>
 <style>
 body{margin:0;background:#17130f radial-gradient(ellipse at top,#3a2a1c,#14100c 75%);min-height:100vh;color:#f3e7c8;font-family:Georgia,serif;text-align:center}
@@ -49,7 +52,7 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
 .mini{display:grid;grid-template-columns:repeat(6,18px);grid-auto-rows:18px;flex:none;border:2px solid #3a2a14}.mini i{font-size:11px;line-height:18px;font-style:normal;overflow:hidden}
 .plain{background:#7d9c46}.hill{background:#a48d52}.wood{background:#3c6432}.marsh{background:#6d6a45}.river{background:#2f6fa8}
 /* battle: board on the left, cards on the right */
-.game{--cell:min(calc((100vh - 52px)/6),calc((100vw - 390px)/6),118px);display:grid;grid-template-columns:auto minmax(300px,440px);grid-template-rows:auto 1fr;gap:6px 12px;justify-content:center}
+.game{--cell:min(calc((100dvh - 52px)/6),calc((100vw - 390px)/6),150px);display:grid;grid-template-columns:auto minmax(300px,440px);grid-template-rows:auto 1fr;gap:6px 12px;justify-content:center}
 .top{grid-column:1/-1;display:flex;gap:16px;justify-content:center;align-items:baseline;font-size:14px;flex-wrap:wrap}.top b{color:#ffe27a;font-size:19px;letter-spacing:2px}
 .board{display:grid;grid-template-columns:repeat(6,var(--cell));grid-auto-rows:var(--cell);border:4px ridge #b8945a;align-self:start}
 .cell{position:relative;cursor:pointer;overflow:hidden}.cell.odd{filter:brightness(.92)}
@@ -100,6 +103,13 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
   .hand{padding:6px 4px}.tc{flex-basis:92px;width:92px;height:120px}.tc b{font-size:11px}
   .buttons{gap:3px}.buttons button{min-height:38px;margin:2px 0;padding:5px 7px;font-size:13px;white-space:nowrap}
 }
+/* tablet held upright: board on top, as big as it will go */
+@media (min-width:701px) and (orientation:portrait){
+  .game{--cell:min(calc((100vw - 40px)/6),calc((100dvh - 484px)/6));display:flex;flex-direction:column;align-items:center;gap:8px}
+  .board{align-self:center}.side{width:calc(var(--cell)*6 + 8px)}.look{font-size:16px;height:104px;max-height:none}.log{font-size:15px}.buttons button{min-height:44px;font-size:16px}
+}
+#fs{position:absolute;top:2px;right:2px;z-index:8;margin:0;width:38px;height:38px;padding:0;font-size:20px;line-height:1}
+header{padding-right:46px!important}
 @media (max-height:500px){
   #cardwar{padding:3px}
   .game{--cell:calc((100dvh - 34px)/6);grid-template-columns:auto minmax(260px,420px);gap:2px 8px}
@@ -122,6 +132,17 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
 <body>
 <div id="camp"></div>
 <div id="cardwar"></div>
+<button id="fs" hidden aria-label="Full screen" title="Full screen">⛶</button>
+<script>
+/* full screen, where the browser allows it */
+(() => {
+  const b = document.getElementById('fs'), d = document, el = d.documentElement;
+  const go = el.requestFullscreen || el.webkitRequestFullscreen, out = d.exitFullscreen || d.webkitExitFullscreen;
+  if (!go || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) return;
+  b.hidden = false;
+  b.onclick = () => { const r = (d.fullscreenElement || d.webkitFullscreenElement) ? out.call(d) : go.call(el); if (r && r.catch) r.catch(() => {}); };
+})();
+</script>
 <script src="cardart.js"></script>
 <script src="game.js"></script>
 <script src="cards.js"></script>
