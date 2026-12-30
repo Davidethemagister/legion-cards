@@ -75,6 +75,7 @@ const CardWar = (() => {
 
   /* ----- start a battle ----- */
   const unit = (s, type, name, men, xp, src) => ({ id:++uid, side:s, type, name, men, max:TYPES[type].men, rank: xp >= RANKS[2].xp ? 2 : xp >= RANKS[1].xp ? 1 : 0, src, dealt:0, used:false, r:-1, c:-1, face: s ? 2 : 0 });
+  const DISHONOUR = 20;
   const LEVY_CYCLE = ['hastati','equites','cretans','hastati','principes','gauls','hastati','triarii'];
   const LEVY_MAX = { hastati:12, principes:4, triarii:4, cretans:6, equites:5, gauls:5 };
   let camp = null;
@@ -326,7 +327,7 @@ const CardWar = (() => {
       u.dead = true; S.board.splice(S.board.indexOf(u), 1);
       if (u.side === 0 && u.src && u.rank) {
         const who = u.src.centurion ? `Centurion ${u.src.centurion} and ` : '';
-        announce('🕯', `${u.name} have fallen`, `${who}the ${RANKS[u.rank].name.toLowerCase()}${u.src.battles ? ` of ${u.src.battles} battle${u.src.battles === 1 ? '' : 's'}` : ''} are cut down at ${S.city.name}. The survivors will find their way home.`);
+        announce('🕯', `${u.name} have fallen`, `${who}the ${RANKS[u.rank].name.toLowerCase()}${u.src.battles ? ` of ${u.src.battles} battle${u.src.battles === 1 ? '' : 's'}` : ''} are cut down at ${S.city.name}. The survivors will come home weakened and in dishonour.`);
         note(`🕯 ${u.name} have fallen at ${S.city.name}.`);
       }
     }
@@ -577,9 +578,15 @@ const CardWar = (() => {
       const before = rankOf(u), place = S.city.name;
       u.battles = (u.battles || 0) + 1; u.felled = (u.felled || 0) + Math.round(c.dealt); u.story = u.story || []; u.cities = u.cities || [];
       if (won) { u.won = (u.won || 0) + 1; if (!u.cities.includes(place)) { u.cities.push(place); u.story.push(`Took ${place}.`); } }
-      if (c.dead) u.story.push(`Cut to pieces at ${place}. The survivors formed up again.`);
+      const shamed = c.dead && c.rank > 0;      // a veteran unit cut down comes home in dishonour
+      if (c.dead && !shamed) u.story.push(`Cut to pieces at ${place}. The survivors formed up again.`);
       u.men = Math.max(c.men, Math.ceil(c.max * .3));      // beaten units come back, weakened
-      u.xp += c.dealt * 2 + (won ? 30 : 10);
+      if (shamed) {
+        const lost = Math.min(DISHONOUR, Math.round(u.xp));
+        u.xp = Math.max(0, u.xp - DISHONOUR);   // nothing learned that day, and some of the old pride gone
+        u.story.push(`Cut to pieces at ${place}. Came home in dishonour.`);
+        news.push(`<b>${esc(u.name)}</b> come home in dishonour and lose ${lost} experience.`);
+      } else u.xp += c.dealt * 2 + (won ? 30 : 10);
       if (rankOf(u) > before) {
         if (!u.centurion) { const taken = army.units.map(x => x.centurion); u.centurion = CENTURIONS.find(n => !taken.includes(n)) || 'Old Titus'; }
         news.push(`<b>${esc(u.name)}</b> are now ${RANKS[rankOf(u)].name}.`);
