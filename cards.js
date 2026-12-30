@@ -139,7 +139,7 @@ const CardWar = (() => {
   /* ----- your turn ----- */
   function newTurn() {
     S.turn++; S.plays = PLAYS; S.undo.length = 0; side(0).forEach(u => u.fought = false); S.sel = null; S.scout = false;
-    side(0).forEach(u => { u.moved = false; u.bonus = false; u.charge = false; u.guard = false; });
+    side(0).forEach(u => { u.moved = false; u.bonus = false; u.charge = false; u.guard = false; u.closed = false; });
     if (campHeld(0)) return;
     drawCards();
     if (S.history.some(h => h.turn === S.turn - 1 && h.foe)) S.look = { report:S.turn - 1 };
@@ -197,15 +197,16 @@ const CardWar = (() => {
   const canMove = u => u.side === 0 && !u.moved && !u.panic;
   function move(u, to) {
     // walking into a hidden unit stops you just short of it
-    const stop = at(to.r, to.c) ? to.from : to;
+    const stop = at(to.r, to.c) ? to.from : to, free = !engaged(u);
     u.bonus = false; u.fort = false; u.ambush = false; u.moved = true; u.used = true; u.r = stop.r; u.c = stop.c; u.face = to.face;
+    u.closed = free && engaged(u);
     springAmbush(u);
   }
   /* hidden units strike first, and harder, whoever comes next to them */
   function springAmbush(m) {
     for (const a of S.board.filter(a => a.side !== m.side && a.ambush && dist(a, m) === 1)) {
       if (m.dead) break;
-      a.ambush = false; a.face = dirTo(a, m); a.used = m.used = true;
+      a.ambush = false; a.face = dirTo(a, m); a.used = m.used = true; m.closed = false;
       const hit = strike(a, m, [{ m:1.5, why:'ambush' }, ...flankWhy(m, angle(m, a))]), lost = loses(m, hit.n); a.dealt += lost;
       S.log = `Ambush! ${a.name} burst out of the woods: ${m.name} lose ${lost} men.` + (m.dead ? ' They are destroyed!' : '');
       note(S.log, a.side, chips(hit.why));
@@ -282,7 +283,7 @@ const CardWar = (() => {
   const flankBonus = (d, from) => { if (from === 'front') return 1; let b = from === 'side' ? 1.5 : 2; if (PIKES.includes(d.type)) b *= 1.3; return d.type === 'triarii' ? 1 + (b - 1) / 2 : b; };
   const supported = d => S.board.some(f => f !== d && f.side === d.side && dist(f, d) === 1);
   /* everything that makes a blow stronger or weaker, with the reason in words */
-  function factors(a, d, extra) {
+  function factors(a, d, extra, pierce) {
     const f = [], add = (m, why) => { if (Math.abs(m - 1) > .005) f.push({ m, why }); };
     const t = ground(a), dt = ground(d), k = KIND[a.type], dk = KIND[d.type], shot = dist(a, d) > 1;
     add(counter(k, dk), `${KINDS[k].name.toLowerCase()} vs ${KINDS[dk].name.toLowerCase()}`);
@@ -291,8 +292,8 @@ const CardWar = (() => {
     add(Math.sqrt(a.men / a.max), 'attacker has lost men');
     if (t === 'h') add(1.15, 'attacking from a hill'); if (t === 'm') add(k === 'horse' ? .6 : .8, 'fighting in a marsh'); if (t === 'w' && k === 'horse') add(.7, 'cavalry in woods');
     if (dt === 'h') add(.8, 'target on a hill'); if (dt === 'w' && shot) add(.5, 'arrows into woods'); if (isCamp(d.r, d.c, d.side)) add(.8, 'target in its camp');
-    if (d.guard) add(.5, 'shields locked');
-    if (d.fort && angle(d, a) === 'front') add(dt === 'h' ? .625 : .7, 'target dug in');     // dug in: 30% less, half on a hill
+    if (d.guard && !pierce) add(.5, 'shields locked');
+    if (d.fort && !pierce && angle(d, a) === 'front') add(dt === 'h' ? .625 : .7, 'target dug in');     // dug in: 30% less, half on a hill
     if (supported(d)) add(.85, 'target has a friend beside it');
     return f;
   }
@@ -302,7 +303,7 @@ const CardWar = (() => {
     if (a.side) p *= S.city.edge; else p /= S.city.edge;     // better troops hit harder and stand longer
     return p * 9 / (TYPES[d.type].def + 2);
   }
-  function strike(a, d, extra) { const roll = die(), why = factors(a, d, extra); return { roll, why, n: blow(a, d, why, roll) }; }
+  function strike(a, d, extra, pierce) { const roll = die(), why = factors(a, d, extra, pierce); return { roll, why, n: blow(a, d, why, roll) }; }
   const flankWhy = (d, from) => from === 'front' ? [] : [{ m:flankBonus(d, from), why: from === 'side' ? 'flank attack' : 'attack from behind' }];
   /* one attack and the answer to it, before the dice */
   function clash(a, d) {
@@ -317,24 +318,50 @@ const CardWar = (() => {
   }
   const chips = why => why.map(x => `<i class="chip ${x.m > 1 ? 'up' : 'down'}">${x.m > 1 ? '▲' : '▼'} ${x.why} ${x.m > 1 ? '+' : '−'}${Math.round(Math.abs(x.m - 1) * 100)}%</i>`).join(' ');
 
+  /* ----- pila: one volley, thrown by legionaries as they first close with the enemy ----- */
+  const armed = u => u.side === 0 && !!TYPES[u.type].pila && !u.threw;
+  const canThrow = (a, d) => armed(a) && a.closed && dist(a, d) === 1;
+  const VOLLEY = .55;
+  function volleyFactors(a, d) {
+    const f = [{ m:VOLLEY, why:'javelins' }], add = (m, why) => { if (Math.abs(m - 1) > .005) f.push({ m, why }); };
+    add(RANKS[a.rank].bonus, RANKS[a.rank].name.toLowerCase()); add(Math.sqrt(a.men / a.max), 'thrower has lost men');
+    if (ground(a) === 'h') add(1.15, 'thrown from a hill');
+    if (ground(d) === 'h') add(.8, 'target on a hill'); if (ground(d) === 'w') add(.5, 'javelins into woods'); if (isCamp(d.r, d.c, d.side)) add(.8, 'target in its camp');
+    if (supported(d)) add(.85, 'target has a friend beside it');
+    return f;
+  }
+
   /* ----- the forecast ----- */
   const visible = f => f.side === 0 || (!f.ambush || S.scout) && seen(f);
   /* try a square without really going there */
   function fromSquare(u, to, fn) {
     const keep = { r:u.r, c:u.c, face:u.face, moved:u.moved, fort:u.fort };
+    const free = !engaged(u), closed = u.closed;
     Object.assign(u, { r:to.r, c:to.c, face:to.face, moved:true, fort:false });
-    const out = fn(); Object.assign(u, keep); return out;
+    u.closed = free && engaged(u);
+    const out = fn(); Object.assign(u, keep); u.closed = closed; return out;
   }
   const near = (a, to) => S.board.filter(f => f.side !== a.side && !(f.ambush && !S.scout) && dist(to, f) <= (KIND[a.type] === 'missile' ? range(a) : 1));
   function forecast(a) {
     const d = pickTarget(a, true); if (!d) return '';
     if (!visible(d)) return '⚔ An unknown enemy is in reach: no forecast until you see it.';
-    const c = clash(a, d), why = factors(a, d, c.extra), span = (x, y, list, t) => { const lo = Math.max(1, Math.round(blow(x, y, list, 1))), hi = Math.max(1, Math.round(blow(x, y, list, 6))); return { lo:Math.min(lo, t.men), hi:Math.min(hi, t.men) }; };
-    const hit = span(a, d, why, d), back = c.back ? span(d, a, factors(d, a, c.back), a) : null;
+    const c = clash(a, d), pila = canThrow(a, d), why = factors(a, d, c.extra, pila);
+    const roll = (x, y, list, n) => Math.max(1, Math.round(blow(x, y, list, n)));
     const breaks = u => u.max * (u.type === 'triarii' || u.rank === 2 ? .2 : .3);
-    const fate = d.men - hit.hi >= breaks(d) ? '' : d.men - hit.lo < breaks(d) ? ' <b class="good">They will break!</b>' : ' <b class="good">They may break.</b>';
-    const risk = !back || a.men - back.hi >= breaks(a) ? '' : ' <b class="bad">Your unit may break.</b>';
-    return `⚔ <b>${esc(a.name)} → ${esc(d.name)}</b><br>They lose <b class="good">${hit.lo}–${hit.hi}</b> of ${d.men} · you lose <b class="bad">${back ? back.lo + '–' + back.hi : 'none'}</b>.${fate}${risk}<br>${chips(why) || '<i class="chip">an even fight</i>'}`;
+    const men = d.men;
+    // the volley lands first, so the melee is worked out against what is left after it
+    const vlist = pila ? volleyFactors(a, d) : null, vlo = pila ? Math.min(men, roll(a, d, vlist, 1)) : 0, vhi = pila ? Math.min(men, roll(a, d, vlist, 6)) : 0;
+    const after = (v, n) => {
+      const left = men - v; if (left < breaks(d)) return { lost:v, back:0 };
+      d.men = left;
+      const lost = v + Math.min(left, roll(a, d, why, n)), back = c.back ? Math.min(a.men, roll(d, a, factors(d, a, c.back), n)) : 0;
+      d.men = men; return { lost, back };
+    };
+    const low = after(vlo, 1), high = after(vhi, 6);
+    const back = c.back ? (Math.min(low.back, high.back) === Math.max(low.back, high.back) ? String(low.back) : Math.min(low.back, high.back) + '–' + Math.max(low.back, high.back)) : 'none';
+    const fate = men - high.lost >= breaks(d) ? '' : men - low.lost < breaks(d) ? ' <b class="good">They will break!</b>' : ' <b class="good">They may break.</b>';
+    const risk = a.men - Math.max(low.back, high.back) >= breaks(a) ? '' : ' <b class="bad">Your unit may break.</b>';
+    return `⚔ <b>${esc(a.name)} → ${esc(d.name)}</b><br>They lose <b class="good">${low.lost}–${high.lost}</b> of ${men} · you lose <b class="bad">${back}</b>.${fate}${risk}<br>${pila ? `<i class="chip up">➶ pila first: ${vlo}–${vhi}${d.fort || d.guard ? ', cover broken' : ''}</i> ` : ''}${chips(why) || (pila ? '' : '<i class="chip">an even fight</i>')}`;
   }
   const note = (text, foe, why, short) => { S.history.push({ turn:S.turn, text, foe:!!foe, why:why || '', short:short || text }); };
   function pickTarget(a, known) {
@@ -347,9 +374,19 @@ const CardWar = (() => {
     for (const a of side(s)) {
       if (a.dead || a.panic) continue;
       const d = pickTarget(a); if (!d) continue;
-      const c = clash(a, d), { from, shot, charge } = c;
+      const pila = canThrow(a, d);
       a.face = dirTo(a, d);
-      const hit = strike(a, d, c.extra), back = c.back ? strike(d, a, c.back) : null;
+      if (pila) {
+        a.threw = true; a.used = d.used = true; a.fought = d.fought = true; a.ambush = d.ambush = false;
+        const throwWhy = volleyFactors(a, d), n = loses(d, blow(a, d, throwWhy, die())); a.dealt += n;
+        S.log = `${a.name} hurl their pila at ${d.name}: ${n} lost.` + (d.dead ? ` ${d.name} are destroyed!` : '');
+        note(S.log, s, chips(throwWhy)); S.flash = [{ u:d, n, r:d.r, c:d.c }];
+        render(); await wait(900); S.flash = null;
+        if (checkArmies()) return;
+        if (d.dead) continue;
+      }
+      const c = clash(a, d), { from, shot, charge } = c;
+      const hit = strike(a, d, c.extra, pila), back = c.back ? strike(d, a, c.back) : null;
       a.used = d.used = true; a.fought = d.fought = true; a.ambush = d.ambush = false;
       const lost = loses(d, hit.n); a.dealt += lost;
       let back_n = 0, text = `${a.name} ${shot ? 'shoot' : charge ? 'charge' : 'attack'} ${s === 0 && !seen(d) ? 'the enemy' : d.name}${from === 'front' ? '' : from === 'side' ? ' in the flank' : ' in the rear'} (roll ${hit.roll}): ${lost} lost`;
@@ -506,7 +543,7 @@ const CardWar = (() => {
     const hit = S.flash && S.flash.find(f => f.u === u);
     return `<div data-u="${u.id}" class="tok ${u.side ? 'foe' : 'me'} ${S.sel && S.sel.board === u ? 'sel' : ''} ${hit ? 'hit' : ''} ${u.panic ? 'panic' : ''} ${u.side === 0 && canMove(u) && !S.busy && S.phase === 'play' ? 'ready' : ''}">${CardArt.unit(u.type)}
       <span class="kind">${KINDS[KIND[u.type]].icon}</span>${u.ambush ? '<span class="buff">🌿</span>' : u.fort ? '<span class="buff">🏰</span>' : u.guard ? '<span class="buff">🛡</span>' : u.charge ? '<span class="buff">⚡</span>' : u.panic ? '<span class="buff">🔥</span>' : u.rank ? `<span class="buff">${'★'.repeat(u.rank)}</span>` : ''}
-      <span class="face f${u.face}"></span><span class="men"><i style="width:${u.men / u.max * 100}%"></i><em>${u.men}</em></span></div>`;
+      ${armed(u) ? '<span class="pilum">➶</span>' : ''}<span class="face f${u.face}"></span><span class="men"><i style="width:${u.men / u.max * 100}%"></i><em>${u.men}</em></span></div>`;
   }
   function lookText() {
     const l = S.look;
@@ -534,7 +571,7 @@ const CardWar = (() => {
   }
   function unitText(u) {
     const T = TYPES[u.type], K = KINDS[KIND[u.type]];
-    return `<b>${esc(u.name)}</b> · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max} · ${KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}`;
+    return `<b>${esc(u.name)}</b> · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max} · ${KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}${u.side === 0 && TYPES[u.type].pila ? (u.threw ? '<br>Pila already thrown.' : '<br>➶ Pila ready: thrown when they move into contact.') : ''}`;
   }
   /* arrows for the moves the Greeks have just made */
   function trails() {
@@ -590,7 +627,7 @@ const CardWar = (() => {
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}`;
     slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
