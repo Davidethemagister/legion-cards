@@ -751,7 +751,7 @@ const CardWar = (() => {
         : `${o.taken ? `<p>The ${them()} carry off <b>${esc(o.taken.name)}</b>.</p>` : ''}<button class="go" data-b="leave">Return to Rome</button>`}</div></div>`;
     const held = S.hold[0] ? '⛺ You hold their camp: one more turn!' : side(1).some(u => isCamp(u.r, u.c, 0)) ? '⚠ An enemy is in your camp!' : '';
     root().innerHTML = `<div class="game ${S.phase}">
-      <div class="top"><b>${S.city.name}</b><span>Turn ${S.turn}</span><span>Enemy: ${side(1).length} on the field, ${S.foeDeck.length} to come</span><span>Your deck ${S.deck.length}</span></div>
+      <div class="top"><b>${S.city.name}</b><span>Turn ${S.turn}</span><span>Enemy: ${side(1).length} on field, ${S.foeDeck.length} to come</span><span>Your deck ${S.deck.length}</span></div>
       <div class="board">${cells}${trails()}</div>
       <div class="side">
         <div class="log">${held ? `<b>${held}</b> ` : ''}${S.log}</div>
