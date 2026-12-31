@@ -43,6 +43,14 @@ const CardArt = (() => {
     peltast: () => frame(['#ffe3a8', '#8a6a2a'], sand, torso(50, '#3a8a9a', '#8a6a3a') + face(50, 38) + P('M37 34 Q50 14 63 34 Q50 28 37 34Z', '#c9a86a', O) + spear(56, 66, 96, 16) + spear(66, 74, 98, 40) + P('M12 62 Q30 50 44 62 Q38 68 28 62 Q18 68 20 86 Q8 78 12 62Z', '#c8912e', O)),
     thessalian: () => frame(greek, sand, spear(12, 76, 94, 18) + horse('#e8e2d6') + P('M38 64 L40 40 Q50 32 60 40 L60 62Z', '#2458a6', O) + face(50, 30) + helmet(50, 30, '#c99a45', '#2458a6', true) + P('M42 46 Q24 48 18 66 Q34 60 46 60Z', '#f2c94c', O)),
   };
+  const punicSky = ['#ffc48a', '#7a2f3a'], dune = '#c29a58';
+  Object.assign(UNIT, {
+    numidian: () => frame(punicSky, dune, spear(10, 60, 90, 26) + horse('#3a2a20') + P('M38 64 L41 40 Q50 32 59 40 L60 62Z', '#f4ecd8', O) + face(50, 30) + P('M39 27 Q50 8 61 27 Q50 20 39 27Z', '#2a170c', O) + C(32, 58, 11, '#8a5a2a', O) + C(32, 58, 3, '#f2c94c')),
+    balearic: () => frame(punicSky, dune, torso(46, '#8a7a4a', '#c9b88a') + face(46, 38) + L(36, 29, 56, 29, '#a8402a', 4) + L(58, 62, 72, 38, '#e9b48a', 6) + P('M72 38 Q96 2 62 10 M72 38 Q100 12 70 6', 'none', 'stroke="#5a3618" stroke-width="2"') + C(66, 9, 5, '#8d99a8', O) + C(80, 84, 4, '#8d99a8', O) + C(88, 90, 4, '#8d99a8', O)),
+    libyan: () => frame(punicSky, dune, spear(90, 100, 84, 6) + torso(56, '#a8402a', '#d8c79c') + face(56, 38) + helmet(56, 38, '#b0803a', '#1f5f4a') + `<ellipse cx="32" cy="70" rx="17" ry="25" fill="#e8dcc0" stroke="#a8402a" stroke-width="4"/>` + C(32, 70, 5, '#c8912e', O)),
+    iberian: () => frame(punicSky, '#8a7a3a', torso(50, '#f4f1e4', '#7d1b4f') + face(50, 38) + P('M37 36 Q34 16 50 17 Q66 16 63 36 Q58 24 50 25 Q42 24 37 36Z', '#2a170c', O) + P('M70 70 Q92 56 88 24 Q82 40 72 46 Q80 52 66 64Z', '#eef3fa', O) + L(63, 68, 72, 74, '#6b4320', 6) + `<ellipse cx="26" cy="70" rx="14" ry="23" fill="#c8912e" stroke="#7d1b4f" stroke-width="3"/>` + C(26, 70, 4.5, '#cfd6de', O)),
+    african: () => frame(['#ffd08a', '#4a1f4a'], dune, spear(94, 100, 82, 4) + torso(58, '#4a1f4a', '#c3ccd6') + face(58, 38) + helmet(58, 38, '#c99a45', '#f4f1e4', true) + L(52, 44, 64, 44, '#4a2a1a', 4) + P('M14 46 Q32 40 50 46 L48 84 Q32 100 16 84Z', '#5d1a3a', 'stroke="#f2c94c" stroke-width="2.6"') + P('M32 52 L37 66 L47 68 L39 76 L42 89 L32 81 L22 89 L25 76 L17 68 L27 66Z', '#f2c94c')),
+  });
   const sky = ['#43305c', '#120c1e'];
   const SPECIAL = {
     ambush: () => frame(['#2f6f3f', '#0f2a1a'], '#1d3a1d', P('M0 100 Q10 40 30 60 Q40 20 60 56 Q80 30 100 62 V100Z', '#1f4f2a') + C(42, 66, 4, '#ffe14a') + C(58, 66, 4, '#ffe14a') + C(42, 66, 1.6, '#000') + C(58, 66, 1.6, '#000') + spear(20, 96, 44, 36) + spear(84, 96, 62, 40)),

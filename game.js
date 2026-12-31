@@ -11,7 +11,12 @@ const TYPES = {
   phalangite:{ label:'Phalanx',  men:32, atk:13, def:15, morale:90,  speed:28, cost:110, captured:true, col:'#6a2f9a' },
   peltast:  { label:'Peltasts',  men:20, atk:8,  def:6,  morale:55,  speed:46, cost:60,  captured:true, range:180, col:'#3a8a9a' },
   elephant:{ label:'War elephants', men:24, atk:17, def:14, morale:90, speed:30, col:'#7a6a5a' },
-  thessalian:{ label:'Thessalian cavalry', men:20, atk:14, def:8, morale:75, speed:70, cost:100, captured:true, col:'#e8e2d6' }
+  thessalian:{ label:'Thessalian cavalry', men:20, atk:14, def:8, morale:75, speed:70, cost:100, captured:true, col:'#e8e2d6' },
+  numidian:{ label:'Numidian horse', men:18, atk:11, def:8, morale:70, speed:78, cost:90, captured:true, col:'#8a5a2a', about:'Light riders from Africa.' },
+  balearic:{ label:'Balearic slingers', men:20, atk:8, def:5, morale:55, speed:44, cost:70, captured:true, range:220, col:'#8a7a4a', about:'The best slingers in the world.' },
+  libyan:  { label:'Libyan spearmen', men:30, atk:11, def:14, morale:85, speed:30, cost:100, captured:true, col:'#a8402a', about:'Steady African spearmen.' },
+  iberian: { label:'Iberian swordsmen', men:30, atk:13, def:10, morale:75, speed:40, cost:90, captured:true, col:'#e8e0d0', about:'Spanish blades.' },
+  african: { label:'African veterans', men:28, atk:14, def:15, morale:110, speed:32, cost:130, captured:true, col:'#c99a45', about:"Hannibal's own, veterans of Italy." }
 };
 const RANKS = [ {name:'Recruits', xp:0, bonus:1}, {name:'Veterans', xp:60, bonus:1.15}, {name:'Elite', xp:120, bonus:1.3} ];
 const CENTURIONS = ['Marcus Ferox','Gaius Corvus','Titus Valens','Quintus Ursus','Aulus Scaeva','Lucius Brutus','Decimus Lupus','Publius Rufus','Sextus Magnus','Gnaeus Varro','Spurius Ligus','Manius Dento'];

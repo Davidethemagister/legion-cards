@@ -3,10 +3,10 @@
 const CardWar = (() => {
   const N = 6, HAND_MAX = 7, PLAYS = 2, UNIT_CARDS = 20;
   const CAMP = [{ r:5, c:2 }, { r:0, c:3 }], HOME = [5, 0];
-  const KIND = { hastati:'sword', principes:'sword', gauls:'sword', triarii:'spear', hoplite:'spear', phalangite:'spear', cretans:'missile', peltast:'missile', equites:'horse', thessalian:'horse', elephant:'horse' };
+  const KIND = { hastati:'sword', principes:'sword', gauls:'sword', triarii:'spear', hoplite:'spear', phalangite:'spear', cretans:'missile', peltast:'missile', equites:'horse', thessalian:'horse', elephant:'horse', numidian:'horse', balearic:'missile', libyan:'spear', iberian:'sword', african:'sword' };
   const KINDS = { sword:{ icon:'🗡', name:'Swords', beats:'spear' }, spear:{ icon:'🔱', name:'Spears', beats:'horse' }, horse:{ icon:'🐎', name:'Cavalry', beats:'missile' }, missile:{ icon:'🏹', name:'Missiles', beats:'spear' } };
   const counter = (a, d) => KINDS[a].beats === d ? 1.5 : (a === 'horse' && d === 'sword') ? 1.15 : KINDS[d].beats === a ? .75 : 1;
-  const PIKES = ['hoplite', 'phalangite'];
+  const PIKES = ['hoplite', 'phalangite', 'libyan'];
   const TERRAIN = {
     '.':{ cls:'plain', name:'Open ground', icon:'', note:'No effect.' },
     h:{ cls:'hill', name:'Hill', icon:'⛰', note:'Hit 15% harder, take 20% less. Archers shoot 1 square further. Fortified here you take half damage from the front.' },
@@ -25,7 +25,23 @@ const CardWar = (() => {
       foes:['hoplite','hoplite','hoplite','phalangite','phalangite','peltast','peltast','peltast','thessalian','elephant','elephant'] },
     { name:'Tarentum', rule:'mercenaries', trait:'Bought swords', traitText:'Their gold has hired Gallic warbands that hit very hard.', x:79, y:55, reward:600, ai:.9, edge:1.5, about:'The great Greek city, its hills and its full phalanx.', map:['h....h','.h..w.','..h...','...h..','.w..h.','h....h'],
       foes:['phalangite','phalangite','phalangite','phalangite','hoplite','hoplite','gauls','gauls','peltast','peltast','peltast','thessalian'] },
+    /* the war with Carthage */
+    { war:'punic', name:'Agrigentum', rule:'walls', trait:'Behind the walls', traitText:'Their men dig in whenever they stand still. Get round their side.', x:56, y:76, reward:450, ai:.6, edge:1.4, about:'A walled city in Sicily.', map:['......','.h..h.','..hh..','..w...','.h..h.','......'],
+      foes:['libyan','libyan','libyan','iberian','iberian','balearic','balearic','gauls','numidian','libyan','iberian'] },
+    { war:'punic', name:'Trebia', rule:'hunters', trait:'Ambush in the reeds', traitText:'An enemy who walks into woods vanishes, even after moving.', x:34, y:14, reward:520, ai:.7, edge:1.45, about:'A freezing river in the north. Cross at the fords, and beware the woods.', map:['......','.w..w.','w...w.','rr.r.r','.w..h.','......'],
+      foes:['iberian','iberian','iberian','gauls','gauls','libyan','numidian','numidian','balearic','balearic','elephant'] },
+    { war:'punic', name:'Trasimene', rule:'mist', water:'Lake', trait:'Morning mist', traitText:'Fog for the first three turns, and an enemy in the woods is invisible.', x:45, y:31, reward:600, ai:.75, edge:1.45, about:'A narrow shore between the lake and the wooded hills.', map:['......','r..ww.','rr..h.','rr.w..','r..ww.','......'],
+      foes:['gauls','gauls','gauls','iberian','iberian','iberian','libyan','libyan','numidian','numidian','balearic','balearic'] },
+    { war:'punic', name:'Cannae', rule:'envelop', trait:'Double envelopment', traitText:'Their horsemen ride three squares. Guard your sides.', x:68, y:41, reward:750, ai:.85, edge:1.5, about:'An open plain. Nowhere to hide from their cavalry.', map:['......','......','r..h..','r.....','......','......'],
+      foes:['gauls','gauls','iberian','iberian','libyan','libyan','libyan','numidian','numidian','numidian','thessalian','balearic','balearic'] },
+    { war:'punic', name:'Zama', rule:'hannibal', trait:'Hannibal commands', traitText:'His men are veterans, his elephants lead, and he has more tricks than anyone.', x:18, y:77, reward:1200, ai:.85, edge:1.4, about:'Africa. The last battle, against Hannibal himself.', map:['......','.h....','......','...h..','....w.','......'],
+      foes:['african','african','african','libyan','libyan','iberian','numidian','numidian','balearic','balearic','elephant','elephant'] },
   ];
+  const GREEK = CITIES.filter(c => !c.war).length;
+  /* who you are fighting */
+  const punic = () => !!(S && S.city.war);
+  const them = () => punic() ? 'Carthaginians' : 'Greeks';
+  const their = () => punic() ? 'Carthaginian' : 'Greek';
   const ORDERS = {
     charge:{ name:'Charge!', target:'mine', art:'charge', text:'One of your units hits 50% harder this turn.' },
     hold:{ name:'Hold the line', target:'mine', art:'hold', text:'One of your units takes half damage until your next turn.' },
@@ -61,16 +77,23 @@ const CardWar = (() => {
   const terrainMini = c => `<div class="mini">${c.map.map(row => [...row].map(t => `<i class="${TERRAIN[t].cls}">${TERRAIN[t].icon}</i>`).join('')).join('')}</div>`;
   const next = () => Math.min(progress(), CITIES.length - 1);
   function choose(i) { if (i <= progress()) chosen = i; }
+  const LANDS = {
+    greek:'<path d="M0 0 H38 Q48 12 62 20 Q76 26 80 34 L96 46 Q99 52 92 56 L84 48 Q76 44 70 52 Q68 62 76 66 Q74 74 64 78 L56 80 Q50 70 52 60 Q42 52 34 44 Q18 32 0 24Z"/>',
+    punic:'<path d="M14 0 H62 Q58 10 56 18 Q62 30 74 36 L90 40 Q92 46 82 46 L76 44 Q72 50 76 58 Q70 62 66 58 Q64 48 56 40 Q44 32 40 24 Q30 14 14 8Z"/><path d="M44 58 Q56 56 68 60 Q60 72 56 70 Q46 66 44 58Z"/><path d="M0 52 Q14 54 24 58 Q34 62 36 70 Q44 74 56 80 H0Z"/>',
+  };
   function campaign() {
     if (chosen === null || chosen > progress()) chosen = next();
-    const c = CITIES[chosen], open = k => k <= progress();
-    return `<div class="campaign"><h2>The Greek cities of the south</h2>
+    const c = CITIES[chosen], open = k => k <= progress(), war = c.war || 'greek';
+    const towns = CITIES.map((k, n) => [k, n]).filter(([k]) => (k.war || 'greek') === war);
+    const carthage = open(GREEK);
+    return `<div class="campaign"><div class="wars"><button class="${war === 'greek' ? 'on' : ''}" data-town="${Math.min(progress(), GREEK - 1)}">The Greek cities</button><button class="${war === 'punic' ? 'on' : ''}" data-town="${carthage ? Math.min(progress(), CITIES.length - 1) : GREEK}" ${carthage ? '' : 'disabled'}>${carthage ? '' : '🔒 '}The war with Carthage</button></div>
+      ${carthage ? '' : '<p class="decknote">Take Tarentum and Carthage declares war.</p>'}
       <div class="italy"><svg viewBox="0 0 100 80" preserveAspectRatio="none"><rect width="100" height="80" fill="#2f5f86"/>
-        <path d="M0 0 H38 Q48 12 62 20 Q76 26 80 34 L96 46 Q99 52 92 56 L84 48 Q76 44 70 52 Q68 62 76 66 Q74 74 64 78 L56 80 Q50 70 52 60 Q42 52 34 44 Q18 32 0 24Z" fill="#7a9a4a" stroke="#e8d9a8" stroke-width=".8"/>
-        <polyline points="${CITIES.map(k => k.x + ',' + k.y * .8).join(' ')}" fill="none" stroke="#f4e6c1" stroke-width=".7" stroke-dasharray="2 1.5"/></svg>
-        ${CITIES.map((k, n) => `<button class="town ${k === c ? 'chosen' : ''} ${n < progress() ? 'won' : ''}" style="left:${k.x}%;top:${k.y}%" data-town="${n}" ${open(n) ? '' : 'disabled'}>${n < progress() ? '🦅' : open(n) ? '⚔' : '🔒'} ${k.name}</button>`).join('')}</div>
+        <g fill="#7a9a4a" stroke="#e8d9a8" stroke-width=".8">${LANDS[war]}</g>
+        <polyline points="${towns.map(([k]) => k.x + ',' + k.y * .8).join(' ')}" fill="none" stroke="#f4e6c1" stroke-width=".7" stroke-dasharray="2 1.5"/></svg>
+        ${towns.map(([k, n]) => `<button class="town ${k === c ? 'chosen' : ''} ${n < progress() ? 'won' : ''}" style="left:${k.x}%;top:${k.y}%" data-town="${n}" ${open(n) ? '' : 'disabled'}>${n < progress() ? '🦅' : open(n) ? '⚔' : '🔒'} ${k.name}</button>`).join('')}</div>
       <div class="brief">${terrainMini(c)}<div><b>${c.name}</b><br>${c.about}<br><i>${c.trait}: ${c.traitText}</i><br><small>${c.foes.length} enemy units · Reward ${c.reward} aurei</small></div></div>
-      <div class="actions"><button class="go" data-a="battle">⚔ Fight for ${c.name}</button></div></div>`;
+      <div class="actions"><button class="go" data-a="battle">⚔ Fight ${c.war ? 'at' : 'for'} ${c.name}</button></div></div>`;
   }
 
   /* ----- start a battle ----- */
@@ -128,7 +151,7 @@ const CardWar = (() => {
     for (let i = 0; i < 2; i++) if (!deck[i].unit) { const j = deck.findIndex((d, n) => n > 2 && d.unit); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     const foes = city.foes.map(t => unit(1, t, TYPES[t].label + ' ' + (count[t] = (count[t] || 0) + 1), TYPES[t].men, city.ai > .8 ? RANKS[1].xp : 0, null));
     const foeDeck = shuffle([...foes]); // a copy: every foe stays listed for saving
-    S = { seed:S.seed, city, turn:0, board:[], deck, hand:[], foeDeck, hold:[0,0], phase:'play', offer:[], picked:[], plays:0, sel:null, look:null, over:null, busy:false, scout:false, eclipse:false, log:'', flash:null, history:[], pending:null, showLog:false, trail:[], undo:[], map:[...city.map], fog:0, had:[], banners:[], events:[] };
+    S = { seed:S.seed, city, turn:0, board:[], deck, hand:[], foeDeck, hold:[0,0], phase:'play', offer:[], picked:[], plays:0, sel:null, look:null, over:null, busy:false, scout:false, eclipse:false, log:'', flash:null, history:[], pending:null, showLog:false, trail:[], undo:[], map:[...city.map], fog: city.rule === 'mist' ? 4 : 0, had:[], banners:[], events:[] };
     const first = 3 + (rng() * 4 | 0); S.events = rng() < .5 ? [first] : [first, first + 4 + (rng() * 3 | 0)];
     S.mine = mine; S.foes = foes;     // remembered so that experience can be handed out afterwards
     newTurn();
@@ -184,7 +207,7 @@ const CardWar = (() => {
   function announce(icon, title, text) { S.banners.push({ icon, title, text }); }
   function surprise() {
     const all = () => [...S.board], kinds = ['storm', 'fog', 'mutiny', 'plague', 'quake'].filter(k =>
-      !S.had.includes(k) && (k === 'storm' || k === 'fog' || (k === 'quake' ? all().some(u => ground(u) === 'h') : all().length > 1)));
+      !S.had.includes(k) && !(k === 'fog' && S.fog) && (k === 'storm' || k === 'fog' || (k === 'quake' ? all().some(u => ground(u) === 'h') : all().length > 1)));
     if (!kinds.length) return;
     const k = rand(kinds), toll = hit => { const mine = hit.filter(u => u.side === 0).length; return `${mine} of your units and ${hit.length - mine} of theirs suffer.`; };
     S.had.push(k);
@@ -198,11 +221,11 @@ const CardWar = (() => {
     if (k === 'fog') { S.fog = 1; [icon, title, text] = ['🌫', 'Thick fog', 'Until your next turn nobody can see or shoot beyond the next square.']; }
     if (k === 'mutiny') {
       const u = rand(all()); u.panic = true;
-      [icon, title, text] = ['✊', 'Mutiny', u.side ? 'A Greek unit refuses its orders this turn.' : `${u.name} refuse their orders this turn.`];
+      [icon, title, text] = ['✊', 'Mutiny', u.side ? `A ${their()} unit refuses its orders this turn.` : `${u.name} refuse their orders this turn.`];
     }
     if (k === 'plague') {
       const s = rand([0, 1].filter(s => side(s).length)), hit = side(s); hit.forEach(u => loses(u, u.men * .12));
-      [icon, title, text] = ['🤢', 'Sickness', `A fever runs through ${s ? 'the Greek' : 'your'} camp: every unit of ${s ? 'theirs' : 'yours'} on the field loses men.`];
+      [icon, title, text] = ['🤢', 'Sickness', `A fever runs through ${s ? 'the ' + their() : 'your'} camp: every unit of ${s ? 'theirs' : 'yours'} on the field loses men.`];
     }
     if (k === 'quake') { const hit = all().filter(u => ground(u) === 'h'); hit.forEach(u => loses(u, u.men * .2)); [icon, title, text] = ['🌋', 'Earthquake', 'The hills shake. ' + toll(hit)]; }
     announce(icon, title, text); note(`${icon} ${title}: ${text}`);
@@ -222,7 +245,7 @@ const CardWar = (() => {
   function campHeld(s) {
     const there = side(s).some(u => isCamp(u.r, u.c, 1 - s));
     S.hold[s] = there ? S.hold[s] + 1 : 0;
-    if (S.hold[s] >= 2) { finish(s === 0, s === 0 ? 'Your men held the enemy camp.' : 'The Greeks held your camp.'); return true; }
+    if (S.hold[s] >= 2) { finish(s === 0, s === 0 ? 'Your men held the enemy camp.' : `The ${them()} held your camp.`); return true; }
     return false;
   }
   /* draw three, take two; the third goes back into the deck at random */
@@ -251,7 +274,7 @@ const CardWar = (() => {
   const range = u => u.type && KIND[u.type] === 'missile' && !S.fog ? 2 + (ground(u) === 'h' ? 1 : 0) : 1;
   const engaged = u => S.board.some(f => f.side !== u.side && dist(u, f) === 1);
   function reach(u) {
-    const steps = KIND[u.type] === 'horse' && u.type !== 'elephant' && !engaged(u) ? 2 : 1, seen = new Map([[u.r * N + u.c, 0]]), out = [];
+    const steps = KIND[u.type] === 'horse' && u.type !== 'elephant' && !engaged(u) ? (u.side && S.city.rule === 'envelop' ? 3 : 2) : 1, seen = new Map([[u.r * N + u.c, 0]]), out = [];
     let edge = [{ r:u.r, c:u.c }];
     for (let n = 0; n < steps; n++) {
       const next = [];
@@ -299,7 +322,7 @@ const CardWar = (() => {
     S.log = `${u.name} dig in${ground(u) === 'h' ? ' on the hill' : ''}.`; note(S.log); S.pending = null; render();
   }
   /* at the end of a side's turn, units that stayed quiet in the woods slip out of sight */
-  const hide = s => side(s).forEach(u => { if (ground(u) === 'w' && (!u.moved || s === 1 && S.city.rule === 'hunters') && !u.fresh && !u.fought) u.ambush = true; });
+  const hide = s => side(s).forEach(u => { if (ground(u) === 'w' && (!u.moved || s === 1 && (S.city.rule === 'hunters' || S.city.rule === 'mist')) && !u.fresh && !u.fought) u.ambush = true; });
 
   /* ----- what you can see ----- */
   const sight = u => S.fog ? 1 : KIND[u.type] === 'horse' ? 3 : 2;
@@ -482,7 +505,7 @@ const CardWar = (() => {
   function checkArmies() {
     if (S.over) return true;
     const left = s => side(s).length + (s ? S.foeDeck.length : [...S.hand, ...S.deck, ...S.offer].filter(c => c.unit).length);
-    if (!left(1)) { finish(true, 'The Greek army is destroyed.'); return true; }
+    if (!left(1)) { finish(true, `The ${their()} army is destroyed.`); return true; }
     if (!left(0)) { finish(false, 'Your army is destroyed.'); return true; }
     return false;
   }
@@ -525,7 +548,7 @@ const CardWar = (() => {
   }
   async function enemyTurn() {
     if (campHeld(1)) return;
-    S.log = 'The Greeks give their orders…'; render(); await wait(600);
+    S.log = `The ${them()} give their orders…`; render(); await wait(600);
     const fresh = [];
     for (let n = 0; n < PLAYS; n++) {
       const free = deploySquares(1); if (!S.foeDeck.length || !free.length) break;
@@ -535,9 +558,9 @@ const CardWar = (() => {
     }
     if (fresh.length) { render(); await wait(500); }
     // a cunning city plays the odd trick
-    if (side(0).length && rng() < S.city.ai * .22) {
+    if (side(0).length && rng() < S.city.ai * (S.city.rule === 'hannibal' ? .4 : .22)) {
       const m = rand(side(0)), trick = rand(['snakes','oxen','eclipse']);
-      if (trick === 'snakes') S.log = `Greek snake jars! ${m.name} lose ${loses(m, m.men * .2)} men.`;
+      if (trick === 'snakes') S.log = `${their()} snake jars! ${m.name} lose ${loses(m, m.men * .2)} men.`;
       if (trick === 'oxen') { m.panic = true; S.log = `Flaming oxen! ${m.name} panic and miss your next turn.`; }
       if (trick === 'eclipse') { S.eclipse = true; S.log = 'An eclipse! Nobody fights until your next turn ends.'; }
       note(S.log, true); render(); await wait(1200); if (checkArmies()) return;
@@ -577,7 +600,7 @@ const CardWar = (() => {
       const u = c.src; if (!u || !c.used) continue;
       const before = rankOf(u), place = S.city.name;
       u.battles = (u.battles || 0) + 1; u.felled = (u.felled || 0) + Math.round(c.dealt); u.story = u.story || []; u.cities = u.cities || [];
-      if (won) { u.won = (u.won || 0) + 1; if (!u.cities.includes(place)) { u.cities.push(place); u.story.push(`Took ${place}.`); } }
+      if (won) { u.won = (u.won || 0) + 1; if (!u.cities.includes(place)) { u.cities.push(place); u.story.push(S.city.war ? `Won at ${place}.` : `Took ${place}.`); } }
       const shamed = c.dead && c.rank > 0;      // a veteran unit cut down comes home in dishonour
       if (c.dead && !shamed) u.story.push(`Cut to pieces at ${place}. The survivors formed up again.`);
       u.men = Math.max(c.men, Math.ceil(c.max * .3));      // beaten units come back, weakened
@@ -607,7 +630,7 @@ const CardWar = (() => {
   function capture(type) {
     if (type) {
       const u = newUnit(type);
-      const names = { hoplite:'The Turned Hoplites', phalangite:'The Captured Phalanx', peltast:'The Greek Javelins', thessalian:'The Thessalian Riders' };
+      const names = { hoplite:'The Turned Hoplites', phalangite:'The Captured Phalanx', peltast:'The Greek Javelins', thessalian:'The Thessalian Riders', numidian:'The Desert Riders', balearic:'The Island Slingers', libyan:'The Libyan Spears', iberian:'The Spanish Blades', african:"Hannibal's Old Men" };
       if (!army.units.some(x => x.name === names[type])) u.name = names[type];
       army.units.push(u); S.over.news.push(`<b>${esc(u.name)}</b> now march for Rome.`);
     }
@@ -615,7 +638,7 @@ const CardWar = (() => {
   }
   function leave() {
     const o = S && S.over, city = S && S.city.name; root().style.display = 'none';
-    const msg = !o ? '' : `${o.won ? 'Victory at' : 'Defeat at'} ${city}. You receive ${o.pay} aurei.<br>${o.taken ? `The Greeks carry off <b>${esc(o.taken.name)}</b>.<br>` : ''}${o.news.join('<br>')}`;
+    const msg = !o ? '' : `${o.won ? 'Victory at' : 'Defeat at'} ${city}. You receive ${o.pay} aurei.<br>${o.taken ? `The ${them()} carry off <b>${esc(o.taken.name)}</b>.<br>` : ''}${o.news.join('<br>')}`;
     S = null; chosen = null; forget(); showCamp(msg);
   }
 
@@ -651,10 +674,10 @@ const CardWar = (() => {
     const who = !u ? '' : u.side === 1 && !seen(u) ? 'Unknown enemy. Get closer or send scouts.<br>' : unitText(u) + '<br>';
     const coming = u && u.side === 0 && !S.busy ? forecast(u) : '';
     if (coming) return `${coming}<br><small>${u.moved ? 'Happens when you end your turn.' : 'If you stay here.'}</small>`;
-    return `${who}${camp}<span>${t.icon} ${t.name}: ${t.note}</span>`;
+    return `${who}${camp}<span>${t.icon} ${S.map[l.r][l.c] === 'r' && S.city.water || t.name}: ${t.note}</span>`;
   }
   const line = h => `<div class="ev ${h.foe ? 'foe' : ''}">${h.text}${h.why ? '<br>' + h.why : ''}</div>`;
-  const report = turn => '<b>The Greeks:</b> <small>(Log shows why)</small>' + S.history.filter(h => h.turn === turn && h.foe).map(h => `<div class="ev foe">${h.short}</div>`).join('');
+  const report = turn => `<b>The ${them()}:</b> <small>(Log shows why)</small>` + S.history.filter(h => h.turn === turn && h.foe).map(h => `<div class="ev foe">${h.short}</div>`).join('');
   function logPanel() {
     let out = '', last = 0;
     for (const h of [...S.history].reverse()) { if (h.turn !== last) { last = h.turn; out += `<h3>Turn ${h.turn}</h3>`; } out += line(h); }
@@ -705,7 +728,7 @@ const CardWar = (() => {
     const over = !o ? '' : `<div class="veil"><div class="result"><h2>${o.won ? '🏆 Victory at ' : 'Defeat at '}${S.city.name}</h2><p>${o.why} You receive ${o.pay} aurei.</p>
       ${o.news.length ? `<p>${o.news.join('<br>')}</p>` : ''}
       ${o.won ? (army.units.length < MAX_UNITS ? `<p><b>Take one of their units for Rome:</b></p><div class="choose">${o.choices.map(t => `<div class="tc" data-take="${t}"><div class="art">${CardArt.unit(t)}</div><span class="kind">${KINDS[KIND[t]].icon}</span><b>${TYPES[t].label}</b><small>⚔${TYPES[t].atk} 🛡${TYPES[t].def}</small></div>`).join('')}</div>` : '<p>Your army is full, so their arms are sold.</p><button class="go" data-b="leave">Return to Rome</button>')
-        : `${o.taken ? `<p>The Greeks carry off <b>${esc(o.taken.name)}</b>.</p>` : ''}<button class="go" data-b="leave">Return to Rome</button>`}</div></div>`;
+        : `${o.taken ? `<p>The ${them()} carry off <b>${esc(o.taken.name)}</b>.</p>` : ''}<button class="go" data-b="leave">Return to Rome</button>`}</div></div>`;
     const held = S.hold[0] ? '⛺ You hold their camp: one more turn!' : side(1).some(u => isCamp(u.r, u.c, 0)) ? '⚠ An enemy is in your camp!' : '';
     root().innerHTML = `<div class="game ${S.phase}">
       <div class="top"><b>${S.city.name}</b><span>Turn ${S.turn}</span><span>Enemy units left ${unitsLeft}</span><span>Deck ${S.deck.length}</span></div>
@@ -719,7 +742,7 @@ const CardWar = (() => {
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}${S.banners.length && !o ? `<div class="veil"><div class="result banner"><div class="big">${S.banners[0].icon}</div><h2>${esc(S.banners[0].title)}</h2><p>${esc(S.banners[0].text)}</p><button class="go" data-b="ok">Carry on</button></div></div>` : ''}`;
     slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the Greeks do the same.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
