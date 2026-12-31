@@ -89,7 +89,7 @@ const CardWar = (() => {
   }
   function drawMuster() {
     const c = CITIES[chosen], seenFoes = c.foes.reduce((n, t) => (n[t] = (n[t] || 0) + 1, n), {}), full = places_();
-    const mine = army.units.slice(0, UNIT_CARDS).map((u, i) => `<button class="pick ${camp.out.has(i) ? 'out' : ''}" data-m="unit" data-i="${i}">${camp.out.has(i) ? '🏠' : '✅'} <b>${esc(u.name)}</b><small>${badge(u.type)} ${TYPES[u.type].label} · ${u.men}/${TYPES[u.type].men} men${'★'.repeat(rankOf(u)) && ' · ' + '★'.repeat(rankOf(u))}</small></button>`).join('');
+    const mine = army.units.slice(0, UNIT_CARDS).map((u, i) => `<button class="unitpick ${camp.out.has(i) ? 'out' : ''}" data-m="unit" data-i="${i}">${camp.out.has(i) ? '🏠' : '✅'} <b>${esc(u.name)}</b><small>${badge(u.type)} ${TYPES[u.type].label} · ${u.men}/${TYPES[u.type].men} men${'★'.repeat(rankOf(u)) && ' · ' + '★'.repeat(rankOf(u))}</small></button>`).join('');
     const levies = Object.keys(LEVY_MAX).map(t => `<div class="levy"><span>${badge(t)} ${TYPES[t].label}</span><button data-m="less" data-i="${t}" ${camp.levy[t] ? '' : 'disabled'} aria-label="Fewer ${TYPES[t].label}">−</button><b>${camp.levy[t]}</b><button data-m="more" data-i="${t}" ${camp.levy[t] < LEVY_MAX[t] && full < UNIT_CARDS ? '' : 'disabled'} aria-label="More ${TYPES[t].label}">+</button></div>`).join('');
     document.getElementById('camp').innerHTML = `<div class="muster"><h2>March on ${c.name}</h2>
       <div class="brief">${terrainMini(c)}<div><b>Your scouts report</b><br>${Object.entries(seenFoes).map(([t, n]) => `${n} ${TYPES[t].label}`).join(', ')}.<br>${c.about}<br><i>${c.trait}: ${c.traitText}</i></div></div>
