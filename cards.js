@@ -3,7 +3,7 @@
 const CardWar = (() => {
   const N = 6, HAND_MAX = 7, PLAYS = 2, UNIT_CARDS = 20;
   const CAMP = [{ r:5, c:2 }, { r:0, c:3 }], HOME = [5, 0];
-  const KIND = { hastati:'sword', principes:'sword', gauls:'sword', triarii:'spear', hoplite:'spear', phalangite:'spear', cretans:'missile', peltast:'missile', equites:'horse', thessalian:'horse', elephant:'horse', numidian:'horse', balearic:'missile', libyan:'spear', iberian:'sword', african:'sword' };
+  const KIND = { hastati:'sword', principes:'sword', gauls:'sword', triarii:'spear', hoplite:'spear', phalangite:'spear', cretans:'missile', peltast:'missile', equites:'horse', thessalian:'horse', elephant:'horse', velites:'missile', general:'horse', eagle:'spear', numidian:'horse', balearic:'missile', libyan:'spear', iberian:'sword', african:'sword' };
   const KINDS = { sword:{ icon:'🗡', name:'Swords', beats:'spear' }, spear:{ icon:'🔱', name:'Spears', beats:'horse' }, horse:{ icon:'🐎', name:'Cavalry', beats:'missile' }, missile:{ icon:'🏹', name:'Missiles', beats:'spear' } };
   const counter = (a, d) => KINDS[a].beats === d ? 1.5 : (a === 'horse' && d === 'sword') ? 1.15 : KINDS[d].beats === a ? .75 : 1;
   const PIKES = ['hoplite', 'phalangite', 'libyan'];
@@ -62,7 +62,7 @@ const CardWar = (() => {
   const root = () => document.getElementById('cardwar');
   const marshFolk = u => u.side === 1 && S.city.rule === 'marsh';
   const pic = t => t === 'elephant' ? CardArt.special('elephant') : CardArt.unit(t);
-  const badge = t => t === 'elephant' ? '🐘' : KINDS[KIND[t]].icon;
+  const badge = t => t === 'elephant' ? '🐘' : t === 'eagle' ? '🦅' : KINDS[KIND[t]].icon;
   const progress = () => army.greek || 0;
   const dist = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c);
   const DIRS = [[-1,0],[0,1],[1,0],[0,-1]];   // north, east, south, west
@@ -97,10 +97,10 @@ const CardWar = (() => {
   }
 
   /* ----- start a battle ----- */
-  const unit = (s, type, name, men, xp, src) => ({ id:++uid, side:s, type, name, men, max:TYPES[type].men, rank: xp >= RANKS[2].xp ? 2 : xp >= RANKS[1].xp ? 1 : 0, src, dealt:0, used:false, r:-1, c:-1, face: s ? 2 : 0 });
+  const unit = (s, type, name, men, xp, src) => ({ id:++uid, side:s, type, name, men, max:TYPES[type].men, rank: xp >= RANKS[2].xp ? 2 : xp >= RANKS[1].xp ? 1 : 0, src, dealt:0, used:false, r:-1, c:-1, face: s ? 2 : 0, wpn: !!(src && src.wpn), arm: !!(src && src.arm) });
   const DISHONOUR = 20;
   const LEVY_CYCLE = ['hastati','equites','cretans','hastati','principes','gauls','hastati','triarii'];
-  const LEVY_MAX = { hastati:12, principes:4, triarii:4, cretans:6, equites:5, gauls:5 };
+  const LEVY_MAX = { hastati:12, principes:4, triarii:4, cretans:6, equites:5, gauls:5, velites:6 };
   let camp = null;
   const places_ = () => army.units.slice(0, UNIT_CARDS).length - camp.out.size + Object.values(camp.levy).reduce((a, b) => a + b, 0);
   function muster() {
@@ -134,7 +134,7 @@ const CardWar = (() => {
       const own = army.units.slice(0, UNIT_CARDS).filter((_, n) => !camp.out.has(n));
       // the levies keep the usual mixed order
       const left = { ...camp.levy }, levy = [];
-      while (Object.values(left).some(n => n > 0)) for (const t of LEVY_CYCLE) if (left[t] > 0) { left[t]--; levy.push(t); }
+      while (Object.values(left).some(n => n > 0)) for (const t of [...LEVY_CYCLE, 'velites']) if (left[t] > 0) { left[t]--; levy.push(t); }
       camp = null; return battle({ own, levy });
     }
     drawMuster();
@@ -274,16 +274,17 @@ const CardWar = (() => {
   const range = u => u.type && KIND[u.type] === 'missile' && !S.fog ? 2 + (ground(u) === 'h' ? 1 : 0) : 1;
   const engaged = u => S.board.some(f => f.side !== u.side && dist(u, f) === 1);
   function reach(u) {
-    const steps = KIND[u.type] === 'horse' && u.type !== 'elephant' && !engaged(u) ? (u.side && S.city.rule === 'envelop' ? 3 : 2) : 1, seen = new Map([[u.r * N + u.c, 0]]), out = [];
+    const steps = u.type === 'velites' ? 2 : KIND[u.type] === 'horse' && u.type !== 'elephant' && !engaged(u) ? (u.side && S.city.rule === 'envelop' ? 3 : 2) : 1, seen = new Map([[u.r * N + u.c, 0]]), out = [];
     let edge = [{ r:u.r, c:u.c }];
     for (let n = 0; n < steps; n++) {
       const next = [];
       for (const p of edge) DIRS.forEach(([dr, dc], face) => {
         const r = p.r + dr, c = p.c + dc, k = r * N + c;
         const o = inside(r, c) && at(r, c);
-        if (!inside(r, c) || seen.has(k) || S.map[r][c] === 'r' || (o && !unseen(u, o))) return;
-        seen.set(k, n); out.push({ r, c, face, from:p });
-        if (o) return;
+        const through = o && u.type === 'velites' && o.side === u.side;
+        if (!inside(r, c) || seen.has(k) || S.map[r][c] === 'r' || (o && !through && !unseen(u, o))) return;
+        seen.set(k, n); if (!through) out.push({ r, c, face, from:p });
+        if (o && !through) return;
         const t = S.map[r][c];
         if ((t !== 'm' || marshFolk(u)) && !(t === 'w' && KIND[u.type] === 'horse')) next.push({ r, c });
       });
@@ -294,7 +295,8 @@ const CardWar = (() => {
   const canMove = u => u.side === 0 && !u.moved && !u.panic;
   function move(u, to) {
     // walking into a hidden unit stops you just short of it
-    const stop = at(to.r, to.c) ? to.from : to, free = !engaged(u);
+    const short = to.from && at(to.from.r, to.from.c) && at(to.from.r, to.from.c) !== u ? u : to.from;
+    const stop = at(to.r, to.c) ? short : to, free = !engaged(u);
     u.bonus = false; u.fort = false; u.ambush = false; u.moved = true; u.used = true; u.r = stop.r; u.c = stop.c; u.face = to.face;
     u.closed = free && engaged(u);
     springAmbush(u);
@@ -344,6 +346,7 @@ const CardWar = (() => {
     return [];
   }
   function loses(u, n) {
+    if (u.dead) return 0;
     n = Math.min(u.men, Math.max(1, Math.round(n))); u.men -= n;
     const breaks = u.max * (u.type === 'triarii' || u.rank === 2 ? .2 : .3);
     if (u.men < breaks) {
@@ -352,6 +355,10 @@ const CardWar = (() => {
         const who = u.src.centurion ? `Centurion ${u.src.centurion} and ` : '';
         announce('🕯', `${u.name} have fallen`, `${who}the ${RANKS[u.rank].name.toLowerCase()}${u.src.battles ? ` of ${u.src.battles} battle${u.src.battles === 1 ? '' : 's'}` : ''} are cut down at ${S.city.name}. The survivors will come home weakened and in dishonour.`);
         note(`🕯 ${u.name} have fallen at ${S.city.name}.`);
+      }
+      if (u.type === 'eagle') {
+        announce('🦅', 'The Eagle has fallen', 'Your men see the standard go down and lose heart: every unit of yours on the field loses men.');
+        side(u.side).forEach(x => loses(x, x.men * .1));
       }
     }
     return n;
@@ -386,6 +393,13 @@ const CardWar = (() => {
   const angle = (def, att) => { const d = (dirTo(def, att) - def.face + 4) % 4; return d === 0 ? 'front' : d === 2 ? 'back' : 'side'; };
   const flankBonus = (d, from) => { if (from === 'front') return 1; let b = from === 'side' ? 1.5 : 2; if (PIKES.includes(d.type)) b *= 1.3; return d.type === 'triarii' ? 1 + (b - 1) / 2 : b; };
   const supported = d => S.board.some(f => f !== d && f.side === d.side && dist(f, d) === 1);
+  const beside = (u, type) => S.board.some(f => f !== u && f.side === u.side && f.type === type && dist(f, u) === 1);
+  /* gear bought in camp, and the general and the eagle */
+  function kit(a, d, add) {
+    if (a.wpn) add(1.2, 'better weapons'); if (d.arm) add(.83, 'target has better armour');
+    if (beside(a, 'general')) add(1.2, 'the general is near');
+    if (beside(a, 'eagle')) add(1.1, 'under the eagle'); if (beside(d, 'eagle')) add(.9, 'target under the eagle');
+  }
   /* everything that makes a blow stronger or weaker, with the reason in words */
   function factors(a, d, extra, pierce) {
     const f = [], add = (m, why) => { if (Math.abs(m - 1) > .005) f.push({ m, why }); };
@@ -399,6 +413,7 @@ const CardWar = (() => {
     if (d.guard && !pierce) add(.5, 'shields locked');
     if (d.fort && !pierce && angle(d, a) === 'front') add(dt === 'h' ? .625 : .7, 'target dug in');     // dug in: 30% less, half on a hill
     if (supported(d)) add(.85, 'target has a friend beside it');
+    kit(a, d, add);
     return f;
   }
   /* men lost for a given roll of the die */
@@ -432,6 +447,7 @@ const CardWar = (() => {
     if (ground(a) === 'h') add(1.15, 'thrown from a hill');
     if (ground(d) === 'h') add(.8, 'target on a hill'); if (ground(d) === 'w') add(.5, 'javelins into woods'); if (isCamp(d.r, d.c, d.side)) add(.8, 'target in its camp');
     if (supported(d)) add(.85, 'target has a friend beside it');
+    kit(a, d, add);
     return f;
   }
 
@@ -607,6 +623,7 @@ const CardWar = (() => {
       if (shamed) {
         const lost = Math.min(DISHONOUR, Math.round(u.xp));
         u.xp = Math.max(0, u.xp - DISHONOUR);   // nothing learned that day, and some of the old pride gone
+        u.lostXp = (u.lostXp || 0) + lost;
         u.story.push(`Cut to pieces at ${place}. Came home in dishonour.`);
         news.push(`<b>${esc(u.name)}</b> come home in dishonour and lose ${lost} experience.`);
       } else u.xp += c.dealt * 2 + (won ? 30 : 10);
@@ -621,8 +638,9 @@ const CardWar = (() => {
     let taken = null, choices = [];
     if (won) { army.wins++; army.greek = Math.max(progress(), CITIES.indexOf(S.city) + 1); choices = [...new Set(S.city.foes)].filter(t => t !== 'elephant'); }
     else if (army.units.length > 4) {
-      const fought = S.mine.filter(c => c.src && c.used).map(c => c.src);
-      taken = rand(fought.length ? fought : army.units); army.units.splice(army.units.indexOf(taken), 1);
+      const takeable = u => !TYPES[u.type].legend;
+      const fought = S.mine.filter(c => c.src && c.used).map(c => c.src).filter(takeable);
+      taken = rand(fought.length ? fought : army.units.filter(takeable)); army.units.splice(army.units.indexOf(taken), 1);
     }
     save();
     S.over = { won, why, pay, news, taken, choices }; S.busy = false; S.sel = null; S.undo.length = 0; S.trail = []; render();
@@ -686,7 +704,7 @@ const CardWar = (() => {
   function unitText(u) {
     const T = TYPES[u.type], K = KINDS[KIND[u.type]];
     const past = u.src && u.src.battles ? `<br>${u.src.centurion ? 'Centurion ' + esc(u.src.centurion) + ' · ' : ''}fought ${u.src.battles}, won ${u.src.won || 0}` : '';
-    return `<b>${esc(u.name)}</b>${past} · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max} · ${u.type === 'elephant' ? 'moves 1, charges' : KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}${u.side === 0 && TYPES[u.type].pila ? (u.threw ? '<br>Pila already thrown.' : '<br>➶ Pila ready: thrown when they move into contact.') : ''}`;
+    return `<b>${esc(u.name)}</b>${past} · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max}${TYPES[u.type].legend ? '<br><i>' + TYPES[u.type].about + '</i>' : ''}${u.wpn ? ' · ⚔ better weapons' : ''}${u.arm ? ' · 🛡 better armour' : ''} · ${u.type === 'velites' ? 'moves 2 through your lines, throws 2' : u.type === 'elephant' ? 'moves 1, charges' : KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}${u.side === 0 && TYPES[u.type].pila ? (u.threw ? '<br>Pila already thrown.' : '<br>➶ Pila ready: thrown when they move into contact.') : ''}`;
   }
   /* arrows for the moves the Greeks have just made */
   function trails() {

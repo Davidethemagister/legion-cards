@@ -51,6 +51,11 @@ const CardArt = (() => {
     iberian: () => frame(punicSky, '#8a7a3a', torso(50, '#f4f1e4', '#7d1b4f') + face(50, 38) + P('M37 36 Q34 16 50 17 Q66 16 63 36 Q58 24 50 25 Q42 24 37 36Z', '#2a170c', O) + P('M70 70 Q92 56 88 24 Q82 40 72 46 Q80 52 66 64Z', '#eef3fa', O) + L(63, 68, 72, 74, '#6b4320', 6) + `<ellipse cx="26" cy="70" rx="14" ry="23" fill="#c8912e" stroke="#7d1b4f" stroke-width="3"/>` + C(26, 70, 4.5, '#cfd6de', O)),
     african: () => frame(['#ffd08a', '#4a1f4a'], dune, spear(94, 100, 82, 4) + torso(58, '#4a1f4a', '#c3ccd6') + face(58, 38) + helmet(58, 38, '#c99a45', '#f4f1e4', true) + L(52, 44, 64, 44, '#4a2a1a', 4) + P('M14 46 Q32 40 50 46 L48 84 Q32 100 16 84Z', '#5d1a3a', 'stroke="#f2c94c" stroke-width="2.6"') + P('M32 52 L37 66 L47 68 L39 76 L42 89 L32 81 L22 89 L25 76 L17 68 L27 66Z', '#f2c94c')),
   });
+  Object.assign(UNIT, {
+    velites: () => frame(roman, grass, spear(14, 92, 30, 8) + torso(52, '#e8dcc0', '#b32d24') + face(52, 38) + P('M38 32 Q34 14 44 18 L48 24 Q52 18 56 24 L60 18 Q70 14 66 32 Q52 20 38 32Z', '#7a6a5a', O) + spear(62, 70, 90, 14) + C(30, 72, 15, '#a9231d', O) + C(30, 72, 4, '#f2c94c')),
+    general: () => frame(['#ffe29a', '#8e2f22'], grass, horse('#f4f1e8') + P('M42 44 Q14 46 10 80 Q30 66 48 62Z', '#c41e1e', O) + P('M38 64 L40 40 Q50 32 60 40 L60 62Z', '#d9a520', O) + face(50, 30) + helmet(50, 30, '#f2c94c', '#d9342b', true) + sword(70, 46, 28)),
+    eagle: () => frame(['#ffd86b', '#7a1a14'], grass, L(70, 100, 70, 30, '#5a3618', 4) + P('M70 30 Q52 26 44 8 Q60 18 68 12 Q70 4 76 8 L72 14 Q82 18 96 8 Q88 26 70 30Z', '#f2c94c', O) + P('M58 34 H82 V46 H58Z', '#b32d24', O) + torso(38, '#8e2f22', '#c3ccd6') + face(38, 40) + P('M25 36 Q24 16 38 20 Q52 16 51 36 Q46 24 38 27 Q30 24 25 36Z', '#c9962f', O) + L(46, 68, 70, 64, '#e9b48a', 6)),
+  });
   const sky = ['#43305c', '#120c1e'];
   const SPECIAL = {
     ambush: () => frame(['#2f6f3f', '#0f2a1a'], '#1d3a1d', P('M0 100 Q10 40 30 60 Q40 20 60 56 Q80 30 100 62 V100Z', '#1f4f2a') + C(42, 66, 4, '#ffe14a') + C(58, 66, 4, '#ffe14a') + C(42, 66, 1.6, '#000') + C(58, 66, 1.6, '#000') + spear(20, 96, 44, 36) + spear(84, 96, 62, 40)),
