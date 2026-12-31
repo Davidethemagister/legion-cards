@@ -2,6 +2,7 @@
 /* ========== Card war: a 6x6 tactical battle played with cards ========== */
 const CardWar = (() => {
   const N = 6, HAND_MAX = 7, PLAYS = 2, UNIT_CARDS = 20;
+  const RUSH_TURNS = 4;   // after this the enemy sends one unit a turn, so its reserves last longer (not in cities marked rush)
   const CAMP = [{ r:5, c:2 }, { r:0, c:3 }], HOME = [5, 0];
   const KIND = { hastati:'sword', principes:'sword', gauls:'sword', triarii:'spear', hoplite:'spear', phalangite:'spear', cretans:'missile', peltast:'missile', equites:'horse', thessalian:'horse', elephant:'horse', velites:'missile', general:'horse', eagle:'spear', numidian:'horse', balearic:'missile', libyan:'spear', iberian:'sword', african:'sword' };
   const KINDS = { sword:{ icon:'🗡', name:'Swords', beats:'spear' }, spear:{ icon:'🔱', name:'Spears', beats:'horse' }, horse:{ icon:'🐎', name:'Cavalry', beats:'missile' }, missile:{ icon:'🏹', name:'Missiles', beats:'spear' } };
@@ -16,25 +17,25 @@ const CardWar = (() => {
   };
   const CITIES = [
     { name:'Neapolis', rule:'walls', trait:'Shield walls', traitText:'Their men dig in whenever they stand still. Get round their side.', x:30, y:30, reward:220, ai:.3, edge:1.2, about:'Open coast with a few hills. Learn the board here.', map:['......','.w..h.','..h...','...h..','.h..w.','......'],
-      foes:['hoplite','hoplite','hoplite','peltast','peltast','thessalian','hoplite','peltast','hoplite'] },
+      foes:['hoplite','hoplite','hoplite','peltast','peltast','thessalian','hoplite','peltast','hoplite','hoplite','hoplite'] },
     { name:'Paestum', rule:'marsh', trait:'Marsh folk', traitText:'The Greeks are not slowed or weakened by marsh. You are.', x:44, y:44, reward:260, ai:.45, edge:1.35, about:'Marshland. Cavalry hates it.', map:['......','mm..w.','.mm...','...mm.','.w..mm','......'],
-      foes:['hoplite','hoplite','hoplite','hoplite','peltast','peltast','peltast','thessalian','thessalian','hoplite'] },
+      foes:['hoplite','hoplite','hoplite','hoplite','peltast','peltast','peltast','thessalian','thessalian','hoplite','hoplite','hoplite'] },
     { name:'Lucania', rule:'hunters', trait:'Forest hunters', traitText:'A Greek who walks into woods vanishes, even after moving.', x:57, y:52, reward:320, ai:.6, edge:1.45, about:'Deep woods. Watch what comes out of them.', map:['......','.ww.h.','w..w..','..w..w','.h.ww.','......'],
-      foes:['hoplite','hoplite','hoplite','phalangite','peltast','peltast','peltast','peltast','thessalian','hoplite','hoplite'] },
+      foes:['hoplite','hoplite','hoplite','phalangite','peltast','peltast','peltast','peltast','thessalian','hoplite','hoplite','hoplite','hoplite'] },
     { name:'Heraclea', rule:'elephants', trait:'War elephants', traitText:'Two elephants from the east. Spears stop them. War pigs terrify them.', x:66, y:65, reward:420, ai:.75, edge:1.5, about:'The river Siris. Two fords: whoever holds them holds the field.', map:['......','.h..w.','r.rr.r','......','.w..h.','......'],
-      foes:['hoplite','hoplite','hoplite','phalangite','phalangite','peltast','peltast','peltast','thessalian','elephant','elephant'] },
+      foes:['hoplite','hoplite','hoplite','phalangite','phalangite','peltast','peltast','peltast','thessalian','elephant','elephant','hoplite','hoplite'] },
     { name:'Tarentum', rule:'mercenaries', trait:'Bought swords', traitText:'Their gold has hired Gallic warbands that hit very hard.', x:79, y:55, reward:600, ai:.9, edge:1.5, about:'The great Greek city, its hills and its full phalanx.', map:['h....h','.h..w.','..h...','...h..','.w..h.','h....h'],
-      foes:['phalangite','phalangite','phalangite','phalangite','hoplite','hoplite','gauls','gauls','peltast','peltast','peltast','thessalian'] },
+      foes:['phalangite','phalangite','phalangite','phalangite','hoplite','hoplite','gauls','gauls','peltast','peltast','peltast','thessalian','phalangite','phalangite'] },
     /* the war with Carthage */
     { war:'punic', name:'Agrigentum', rule:'walls', trait:'Behind the walls', traitText:'Their men dig in whenever they stand still. Get round their side.', x:56, y:76, reward:450, ai:.6, edge:1.4, about:'A walled city in Sicily.', map:['......','.h..h.','..hh..','..w...','.h..h.','......'],
-      foes:['libyan','libyan','libyan','iberian','iberian','balearic','balearic','gauls','numidian','libyan','iberian'] },
+      foes:['libyan','libyan','libyan','iberian','iberian','balearic','balearic','gauls','numidian','libyan','iberian','libyan','libyan'] },
     { war:'punic', name:'Trebia', rule:'hunters', trait:'Ambush in the reeds', traitText:'An enemy who walks into woods vanishes, even after moving.', x:34, y:14, reward:520, ai:.7, edge:1.45, about:'A freezing river in the north. Cross at the fords, and beware the woods.', map:['......','.w..w.','w...w.','rr.r.r','.w..h.','......'],
-      foes:['iberian','iberian','iberian','gauls','gauls','libyan','numidian','numidian','balearic','balearic','elephant'] },
+      foes:['iberian','iberian','iberian','gauls','gauls','libyan','numidian','numidian','balearic','balearic','elephant','iberian','iberian'] },
     { war:'punic', name:'Trasimene', rule:'mist', water:'Lake', trait:'Morning mist', traitText:'Fog for the first three turns, and an enemy in the woods is invisible.', x:45, y:31, reward:600, ai:.75, edge:1.45, about:'A narrow shore between the lake and the wooded hills.', map:['......','r..ww.','rr..h.','rr.w..','r..ww.','......'],
-      foes:['gauls','gauls','gauls','iberian','iberian','iberian','libyan','libyan','numidian','numidian','balearic','balearic'] },
-    { war:'punic', name:'Cannae', rule:'envelop', trait:'Double envelopment', traitText:'Their horsemen ride three squares. Guard your sides.', x:68, y:41, reward:750, ai:.85, edge:1.5, about:'An open plain. Nowhere to hide from their cavalry.', map:['......','......','r..h..','r.....','......','......'],
+      foes:['gauls','gauls','gauls','iberian','iberian','iberian','libyan','libyan','numidian','numidian','balearic','balearic','gauls','gauls'] },
+    { war:'punic', name:'Cannae', rule:'envelop', rush:true, trait:'Double envelopment', traitText:'Their horsemen ride three squares. Guard your sides.', x:68, y:41, reward:750, ai:.85, edge:1.5, about:'An open plain. Nowhere to hide from their cavalry.', map:['......','......','r..h..','r.....','......','......'],
       foes:['gauls','gauls','iberian','iberian','libyan','libyan','libyan','numidian','numidian','numidian','thessalian','balearic','balearic'] },
-    { war:'punic', name:'Zama', rule:'hannibal', trait:'Hannibal commands', traitText:'His men are veterans, his elephants lead, and he has more tricks than anyone.', x:18, y:77, reward:1200, ai:.85, edge:1.4, about:'Africa. The last battle, against Hannibal himself.', map:['......','.h....','......','...h..','....w.','......'],
+    { war:'punic', name:'Zama', rule:'hannibal', rush:true, trait:'Hannibal commands', traitText:'His men are veterans, his elephants lead, and he has more tricks than anyone.', x:18, y:77, reward:1200, ai:.85, edge:1.4, about:'Africa. The last battle, against Hannibal himself.', map:['......','.h....','......','...h..','....w.','......'],
       foes:['african','african','african','libyan','libyan','iberian','numidian','numidian','balearic','balearic','elephant','elephant'] },
   ];
   const GREEK = CITIES.filter(c => !c.war).length;
@@ -566,7 +567,8 @@ const CardWar = (() => {
     if (campHeld(1)) return;
     S.log = `The ${them()} give their orders…`; render(); await wait(600);
     const fresh = [];
-    for (let n = 0; n < PLAYS; n++) {
+    const sends = S.turn > RUSH_TURNS && !S.city.rush ? 1 : PLAYS;
+    for (let n = 0; n < sends; n++) {
       const free = deploySquares(1); if (!S.foeDeck.length || !free.length) break;
       const u = S.foeDeck.shift();
       const p = free.map(q => ({ q, v: scoreSquare(u, q) })).sort((a, b) => b.v - a.v)[0].q;
@@ -741,7 +743,7 @@ const CardWar = (() => {
       const t = TERRAIN[S.map[r][c]], u = at(r, c), f = S.flash && S.flash.find(f => f.r === r && f.c === c);
       cells += `<div class="cell ${t.cls} ${(r + c) % 2 ? 'odd' : ''} ${can.has(r * N + c) ? 'can' : ''} ${S.pending && S.pending.r === r && S.pending.c === c ? 'pending' : ''} ${mark && u === mark ? 'aim' : ''}" data-r="${r}" data-c="${c}">${t.icon ? `<span class="ground">${t.icon}</span>` : ''}${isCamp(r, c, 0) ? '<span class="camp mine">⛺</span>' : isCamp(r, c, 1) ? '<span class="camp theirs">⛺</span>' : ''}${u ? token(u) : ''}${f ? `<span class="dmg">-${f.n}</span>` : ''}</div>`;
     }
-    const o = S.over, unitsLeft = side(1).length + S.foeDeck.length;
+    const o = S.over;
     const hand = S.phase === 'pick' ? S.offer.map((c, i) => handCard(c, i, 'data-k')).join('') : S.hand.map((c, i) => handCard(c, i)).join('');
     const over = !o ? '' : `<div class="veil"><div class="result"><h2>${o.won ? '🏆 Victory at ' : 'Defeat at '}${S.city.name}</h2><p>${o.why} You receive ${o.pay} aurei.</p>
       ${o.news.length ? `<p>${o.news.join('<br>')}</p>` : ''}
@@ -749,7 +751,7 @@ const CardWar = (() => {
         : `${o.taken ? `<p>The ${them()} carry off <b>${esc(o.taken.name)}</b>.</p>` : ''}<button class="go" data-b="leave">Return to Rome</button>`}</div></div>`;
     const held = S.hold[0] ? '⛺ You hold their camp: one more turn!' : side(1).some(u => isCamp(u.r, u.c, 0)) ? '⚠ An enemy is in your camp!' : '';
     root().innerHTML = `<div class="game ${S.phase}">
-      <div class="top"><b>${S.city.name}</b><span>Turn ${S.turn}</span><span>Enemy units left ${unitsLeft}</span><span>Deck ${S.deck.length}</span></div>
+      <div class="top"><b>${S.city.name}</b><span>Turn ${S.turn}</span><span>Enemy: ${side(1).length} on field, ${S.foeDeck.length} to come</span><span>Your deck ${S.deck.length}</span></div>
       <div class="board">${cells}${trails()}</div>
       <div class="side">
         <div class="log">${held ? `<b>${held}</b> ` : ''}${S.log}</div>
@@ -760,7 +762,7 @@ const CardWar = (() => {
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}${S.banners.length && !o ? `<div class="veil"><div class="result banner"><div class="big">${S.banners[0].icon}</div><h2>${esc(S.banners[0].title)}</h2><p>${esc(S.banners[0].text)}</p><button class="go" data-b="ok">Carry on</button></div></div>` : ''}`;
     slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
