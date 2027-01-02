@@ -69,5 +69,14 @@ const CardArt = (() => {
     eclipse: () => frame(['#1a1036', '#4a2a5a'], '#120c1e', C(50, 40, 27, '#ffd23f', 'opacity=".35"') + C(50, 40, 21, '#ffb21a') + C(54, 37, 20, '#0c0818') + C(14, 18, 1.2, '#fff') + C(30, 66, 1, '#fff') + C(86, 54, 1.3, '#fff') + C(22, 40, .9, '#fff')),
     elephant: () => frame(['#ff9e6d', '#7a2a2a'], sand, P('M12 96 L16 56 Q26 32 56 36 Q78 34 84 52 L84 96 L72 96 L70 76 L44 76 L42 96Z', '#8a8a96', O) + C(72, 50, 18, '#9a9aa8', O) + P('M62 38 Q40 36 46 62 Q56 72 66 58Z', '#7a7a88', O) + P('M84 58 Q94 72 88 86 Q86 94 96 92', 'none', 'stroke="#9a9aa8" stroke-width="8" stroke-linecap="round"') + P('M78 64 Q82 82 96 76', 'none', 'stroke="#fff4d6" stroke-width="4" stroke-linecap="round"') + C(79, 46, 3, '#ff3a1a') + L(74, 39, 85, 43, '#241409', 2) + P('M30 37 L34 20 H58 L62 36Z', '#8a5a2a', O)),
   };
-  return { unit: t => (UNIT[t] || UNIT.hastati)(), special: k => SPECIAL[k]() };
+  /* badges for units with better weapons (crossed swords on a round seal) and better armour (a gold shield) */
+  const blade = rot => `<g transform="rotate(${rot} 20 20)">${P('M17.9 25 V8 L20 3.5 L22.1 8 V25Z', '#fff8dc', 'stroke="#3a0c09" stroke-width="1"')}${P('M14 25 H26 V28 H14Z M18.6 28 H21.4 V34 H18.6Z', '#ffd75e', 'stroke="#3a0c09" stroke-width=".8"')}</g>`;
+  const BADGE = {
+    wpn: C(20, 20, 18.5, '#ffd75e', 'stroke="#3a0c09" stroke-width="1.5"') + C(20, 20, 15, '#b3170f', 'stroke="#7a4a08" stroke-width="1"') + blade(-42) + blade(42),
+    arm: P('M20 1.5 Q28 6 36.5 5.5 V19 Q35.5 32 20 39 Q4.5 32 3.5 19 V5.5 Q12 6 20 1.5Z', '#ffd75e', 'stroke="#3a0c09" stroke-width="1.5"') +
+      P('M20 6 Q27 9.5 33 9.5 V19 Q32 29.5 20 35 Q8 29.5 7 19 V9.5 Q13 9.5 20 6Z', '#b3170f', 'stroke="#7a4a08" stroke-width="1"') +
+      P('M20 17 Q13 15 9 10.5 Q9.5 17 15 20 Q10 22 10.5 27 Q15 25.5 20 21 Q25 25.5 29.5 27 Q30 22 25 20 Q30.5 17 31 10.5 Q27 15 20 17Z', '#ffd75e') + C(20, 19, 4.6, '#fff1b8', 'stroke="#7a4a08" stroke-width="1.4"'),
+  };
+  const badge = (k, title) => `<svg class="seal ${k}" viewBox="0 0 40 40" role="img" aria-label="${title}"><title>${title}</title>${BADGE[k]}</svg>`;
+  return { badge, unit: t => (UNIT[t] || UNIT.hastati)(), special: k => SPECIAL[k]() };
 })();
