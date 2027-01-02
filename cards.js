@@ -312,9 +312,12 @@ const CardWar = (() => {
     [a, b].forEach((u, i) => u.closed = free[i] && engaged(u));
   }
   function swap(a, b) {
+    const known = visible(a);
     trade(a, b);
     [a, b].forEach(u => { u.bonus = u.ambush = false; u.used = true; });
-    const said = [`${a.name} and ${b.name} change places.`]; note(said[0]);
+    // never name an enemy you could not see
+    const said = [known && visible(b) ? `${a.name} and ${b.name} change places.` : 'Two enemy units change places.'];
+    if (known || visible(b)) note(said[0], a.side); else said.pop();
     for (const u of [a, b]) { S.log = ''; if (!u.dead) springAmbush(u); if (S.log) said.push(S.log); }
     S.log = said.join(' ');
   }
@@ -617,6 +620,23 @@ const CardWar = (() => {
     if (ground(here) === 'h') v += .8; if (ground(here) === 'm' && !marshFolk(u)) v -= 1;
     return v;
   }
+  /* how well a unit would hold the line against the men next to this square */
+  function holds(u, p) {
+    const match = side(0).filter(m => dist(p, m) === 1).map(m => seenByFoe(m) ? counter(KIND[u.type], KIND[m.type]) / counter(KIND[m.type], KIND[u.type]) : 1);
+    return (TYPES[u.type].atk + TYPES[u.type].def) * u.men / u.max * Math.min(...match) * (KIND[u.type] === 'missile' ? .6 : 1);
+  }
+  /* the enemy swaps too: a clearly better unit from behind takes over from one in the front line */
+  async function relieve() {
+    for (const u of side(1).filter(engaged)) {
+      if (u.dead || u.panic || u.moved || rng() > .35 + .65 * S.city.ai) continue;
+      const o = side(1).filter(o => o !== u && !o.moved && !o.panic && dist(u, o) === 1 && !engaged(o)).sort((a, b) => holds(b, u) - holds(a, u))[0];
+      if (!o || holds(o, u) < holds(u, u) * 1.35) continue;
+      const from = [u, o].map(x => ({ r:x.r, c:x.c }));
+      swap(u, o);
+      [u, o].forEach((x, i) => S.trail.push({ id:x.id, from:from[i], to:{ r:x.r, c:x.c } }));
+      render(); await wait(S.flash ? 1100 : 800);
+    }
+  }
   async function enemyTurn() {
     if (campHeld(1)) return;
     S.log = `The ${them()} give their orders…`; render(); await wait(600);
@@ -637,8 +657,10 @@ const CardWar = (() => {
       if (trick === 'eclipse') { S.eclipse = true; S.log = 'An eclipse! Nobody fights until your next turn ends.'; }
       note(S.log, true); render(); await wait(1200); if (checkArmies()) return;
     }
+    side(1).forEach(u => u.moved = false);
+    await relieve();
     const moveOne = async u => {
-      if (u.dead || u.panic) return;
+      if (u.dead || u.panic || u.moved) return;
       const options = [{ r:u.r, c:u.c, face:u.face, stay:true }, ...reach(u)];
       // a unit sitting on your camp stays there
       const best = isCamp(u.r, u.c, 0) ? options[0] : options.map(q => ({ q, v: scoreSquare(u, q) })).sort((a, b) => b.v - a.v)[0].q;
@@ -650,7 +672,6 @@ const CardWar = (() => {
       t.to = { r:u.r, c:u.c };
       springAmbush(u); render(); await wait(S.flash ? 1100 : 650); return true;
     };
-    side(1).forEach(u => u.moved = false);
     for (const u of fresh) await moveOne(u);
     for (const u of side(1).filter(u => !fresh.includes(u)).sort((a, b) => dist(a, CAMP[0]) - dist(b, CAMP[0]) + (rng() - .5) * 4)) {
       if (!engaged(u)) await moveOne(u);
@@ -818,7 +839,7 @@ const CardWar = (() => {
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}${S.banners.length && !o ? `<div class="veil"><div class="result banner"><div class="big">${S.banners[0].icon}</div><h2>${esc(S.banners[0].title)}</h2><p>${esc(S.banners[0].text)}</p><button class="go" data-b="ok">Carry on</button></div></div>` : ''}`;
     slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nREGROUP: once per battle, a unit that has lost men can regroup instead of acting. It gets back 15% of its full strength, but it cannot move or attack this turn and stays where it is, open to attack. If it survives, it starts your next turn in the row by your camp.\nSWAP: two of your units side by side can change places, for example to pull a tired unit out of the front line and send a fresh one in. Both use their move for the turn.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nREGROUP: once per battle, a unit that has lost men can regroup instead of acting. It gets back 15% of its full strength, but it cannot move or attack this turn and stays where it is, open to attack. If it survives, it starts your next turn in the row by your camp.\nSWAP: two of your units side by side can change places, for example to pull a tired unit out of the front line and send a fresh one in. Both use their move for the turn. The enemy can do it too.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
