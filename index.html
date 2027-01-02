@@ -60,6 +60,7 @@ canvas{display:block;margin:auto;width:min(100vw,calc((100vh - 80px)*1.6));image
 .ground{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*.46);opacity:.9}
 .camp{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cell)*.6)}.camp.mine{box-shadow:inset 0 0 0 3px #e0392b}.camp.theirs{box-shadow:inset 0 0 0 3px #3f8fe8}
 .cell.can::after{content:'';position:absolute;inset:2px;border:3px solid #ffe27a;border-radius:6px;background:#ffe27a40;animation:pulse 1s ease-in-out infinite alternate;pointer-events:none;z-index:3}
+.cell.trade::after{content:'⇄';display:flex;align-items:center;justify-content:center;font:bold calc(var(--cell)*.42) Georgia;color:#fff;text-shadow:0 0 4px #000,0 0 8px #000;background:#ffe27a26}
 .tok{position:absolute;inset:5%;border:3px solid #e0392b;border-radius:7px;overflow:hidden;background:#000;box-shadow:0 2px 6px #000a;z-index:1}.tok.foe{border-color:#3f8fe8}
 .tok svg{width:100%;height:100%;display:block}.tok.sel{border-color:#ffe27a;box-shadow:0 0 0 2px #ffe27a,0 0 14px #ffe27a}.tok.ready{box-shadow:0 0 9px 2px #fff8}
 .tok.hidden{background:repeating-linear-gradient(45deg,#1c3e6e 0 6px,#24508f 6px 12px);color:#ffe27a;font:bold calc(var(--cell)*.5) Georgia;display:flex;align-items:center;justify-content:center}

@@ -326,13 +326,6 @@ const CardWar = (() => {
     const keep = [a, b].map(u => ({ r:u.r, c:u.c, face:u.face, moved:u.moved, fort:u.fort, closed:u.closed }));
     trade(a, b); const out = fn(); Object.assign(a, keep[0]); Object.assign(b, keep[1]); return out;
   }
-  function swapMode() {
-    const u = S.sel && S.sel.board;
-    if (!u || S.busy || S.over || S.phase !== 'play' || !partners(u).length) return;
-    S.sel = { board:u, swap:!S.sel.swap }; S.pending = null; S.look = { r:u.r, c:u.c };
-    if (S.sel.swap) S.log = `Tap the unit that changes places with ${u.name}. Both use their move.`;
-    render();
-  }
   /* hidden units strike first, and harder, whoever comes next to them */
   function springAmbush(m) {
     for (const a of S.board.filter(a => a.side !== m.side && a.ambush && dist(a, m) === 1)) {
@@ -392,8 +385,7 @@ const CardWar = (() => {
   const deploySquares = s => Array.from({ length:N }, (_, c) => ({ r:HOME[s], c })).filter(p => !at(p.r, p.c) && S.map[p.r][p.c] !== 'r');
   function targets() {
     if (!S.sel || S.busy || S.over || S.phase !== 'play') return [];
-    if (S.sel.swap) return partners(S.sel.board);
-    if (S.sel.board) return canMove(S.sel.board) ? reach(S.sel.board) : [];
+    if (S.sel.board) return canMove(S.sel.board) ? [...reach(S.sel.board), ...partners(S.sel.board)] : [];
     const card = S.hand[S.sel.hand];
     if (!card || S.plays < 1) return [];
     if (card.unit) return deploySquares(0);
@@ -818,7 +810,7 @@ const CardWar = (() => {
     else if (S.pending) mark = fromSquare(S.pending.u, S.pending.to, () => pickTarget(S.pending.u, true));
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const t = TERRAIN[S.map[r][c]], u = at(r, c), f = S.flash && S.flash.find(f => f.r === r && f.c === c);
-      cells += `<div class="cell ${t.cls} ${(r + c) % 2 ? 'odd' : ''} ${can.has(r * N + c) ? 'can' : ''} ${S.pending && S.pending.r === r && S.pending.c === c ? 'pending' : ''} ${mark && u === mark ? 'aim' : ''}" data-r="${r}" data-c="${c}">${t.icon ? `<span class="ground">${t.icon}</span>` : ''}${isCamp(r, c, 0) ? '<span class="camp mine">⛺</span>' : isCamp(r, c, 1) ? '<span class="camp theirs">⛺</span>' : ''}${u ? token(u) : ''}${f ? `<span class="dmg">-${f.n}</span>` : ''}</div>`;
+      cells += `<div class="cell ${t.cls} ${(r + c) % 2 ? 'odd' : ''} ${can.has(r * N + c) ? 'can' : ''} ${can.has(r * N + c) && u && S.sel.board ? 'trade' : ''} ${S.pending && S.pending.r === r && S.pending.c === c ? 'pending' : ''} ${mark && u === mark ? 'aim' : ''}" data-r="${r}" data-c="${c}">${t.icon ? `<span class="ground">${t.icon}</span>` : ''}${isCamp(r, c, 0) ? '<span class="camp mine">⛺</span>' : isCamp(r, c, 1) ? '<span class="camp theirs">⛺</span>' : ''}${u ? token(u) : ''}${f ? `<span class="dmg">-${f.n}</span>` : ''}</div>`;
     }
     const o = S.over;
     const hand = S.phase === 'pick' ? S.offer.map((c, i) => handCard(c, i, 'data-k')).join('') : S.hand.map((c, i) => handCard(c, i)).join('');
@@ -835,11 +827,11 @@ const CardWar = (() => {
         <div class="look">${lookText()}</div>
         <div class="handhead">${S.phase === 'pick' ? `👇 Take <b>${2 - S.picked.length}</b>: tap to read, tap again to take` : S.phase === 'discard' ? '👇 Tap to read, tap again to throw away' : `Hand ${S.hand.length}/${HAND_MAX} · cards left to play <b>${S.plays}</b> · units still to move <b>${side(0).filter(canMove).length}</b>`}</div>
         <div class="hand">${hand || '<i>No cards in hand.</i>'}</div>
-        <div class="buttons">${S.undo.length && !S.busy && !S.over ? '<button data-b="undo">↶ Undo</button>' : ''}${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}${S.sel && S.sel.board && canRegroup(S.sel.board) ? '<button data-b="regroup">🏳 Regroup</button>' : ''}${S.sel && S.sel.board && partners(S.sel.board).length ? `<button data-b="swap">${S.sel.swap ? '✕ Cancel swap' : '⇄ Swap'}</button>` : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help" title="Rules" aria-label="Rules">❓</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
+        <div class="buttons">${S.undo.length && !S.busy && !S.over ? '<button data-b="undo">↶ Undo</button>' : ''}${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}${S.sel && S.sel.board && canRegroup(S.sel.board) ? '<button data-b="regroup">🏳 Regroup</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help" title="Rules" aria-label="Rules">❓</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}${S.banners.length && !o ? `<div class="veil"><div class="result banner"><div class="big">${S.banners[0].icon}</div><h2>${esc(S.banners[0].title)}</h2><p>${esc(S.banners[0].text)}</p><button class="go" data-b="ok">Carry on</button></div></div>` : ''}`;
     slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nREGROUP: once per battle, a unit that has lost men can regroup instead of acting. It gets back 15% of its full strength, but it cannot move or attack this turn and stays where it is, open to attack. If it survives, it starts your next turn in the row by your camp.\nSWAP: two of your units side by side can change places, for example to pull a tired unit out of the front line and send a fresh one in. Both use their move for the turn. The enemy can do it too.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nREGROUP: once per battle, a unit that has lost men can regroup instead of acting. It gets back 15% of its full strength, but it cannot move or attack this turn and stays where it is, open to attack. If it survives, it starts your next turn in the row by your camp.\nSWAP: two of your units side by side can change places, for example to pull a tired unit out of the front line and send a fresh one in. Select one, then tap the other, marked ⇄. To pick the other unit instead, tap the selected one again first. Both use their move for the turn. The enemy can do it too.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
@@ -855,7 +847,6 @@ const CardWar = (() => {
     if (b === 'end') return endTurn();
     if (b === 'fort') return fortify();
     if (b === 'regroup') return regroup();
-    if (b === 'swap') return swapMode();
     if (b === 'quit') { if (S.busy) return; if (S.turn === 1 && !S.over) return leave(); if (window.confirm('Leave the battle? It counts as a defeat.')) finish(false, 'You left the field.'); return; }
     if (t('[data-take]')) return capture(t('[data-take]').dataset.take);
     if (S.over) return;
@@ -882,7 +873,7 @@ const CardWar = (() => {
     S.look = { r, c }; S.pending = null;
     if (S.busy || S.phase !== 'play') return render();
     if (S.sel && targets().some(p => p.r === r && p.c === c)) {
-      if (S.sel.swap) {
+      if (S.sel.board && u && partners(S.sel.board).includes(u)) {
         const me = S.sel.board, again = pending && pending.swap === u;
         // like a move, a swap that leads to a fight shows the forecast first
         if (!again && ifSwapped(me, u, () => near(me, me).length + near(u, u).length)) { S.pending = { r, c, u:me, swap:u }; S.look = { swap:[me, u] }; return render(); }
@@ -900,6 +891,6 @@ const CardWar = (() => {
     S.sel = u && u.side === 0 && !(S.sel && S.sel.board === u) ? { board:u } : null;
     render();
   }
-  return { campaign, muster, musterClick, choose, click, CITIES, get state() { return S; }, set fast(v) { fast = v; }, battle, tap, pickCard, pickOffer, fortify, regroup, swapMode, endTurn, targets, reach, canMove, capture, leave, resume, undo };
+  return { campaign, muster, musterClick, choose, click, CITIES, get state() { return S; }, set fast(v) { fast = v; }, battle, tap, pickCard, pickOffer, fortify, regroup, endTurn, targets, reach, canMove, capture, leave, resume, undo };
 })();
 document.getElementById('cardwar').addEventListener('click', CardWar.click);
