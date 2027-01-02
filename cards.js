@@ -237,9 +237,10 @@ const CardWar = (() => {
     S.turn++; S.plays = PLAYS; S.undo.length = 0; side(0).forEach(u => u.fought = false); S.sel = null; S.scout = false;
     side(0).forEach(u => { u.moved = false; u.bonus = false; u.charge = false; u.guard = false; u.closed = false; });
     if (campHeld(0)) return;
+    const back = fallBack();
     if (S.fog) S.fog--;
     if (S.events[0] === S.turn) { S.events.shift(); surprise(); if (checkArmies()) return; }
-    drawCards();
+    drawCards(); S.log = back + S.log;
     if (S.history.some(h => h.turn === S.turn - 1 && h.foe)) S.look = { report:S.turn - 1 };
     render();
   }
@@ -324,6 +325,31 @@ const CardWar = (() => {
     u.fort = true; u.moved = true; u.bonus = false; u.used = true; S.sel = null; S.look = { r:u.r, c:u.c };
     S.log = `${u.name} dig in${ground(u) === 'h' ? ' on the hill' : ''}.`; note(S.log); S.pending = null; render();
   }
+  /* regroup: once a battle for each unit. It stands where it is, open to attack, and if it lives it is back by the camp next turn */
+  const REGROUP = .15;
+  const canRegroup = u => canMove(u) && !u.regrouped && u.men < u.max;
+  function regroup() {
+    const u = S.sel && S.sel.board;
+    if (!u || S.busy || S.over || S.phase !== 'play' || !canRegroup(u)) return;
+    act(() => {
+      const men = Math.min(u.max, u.men + Math.floor(u.max * REGROUP)), n = men - u.men;
+      u.men = men; u.regroup = u.regrouped = true; u.moved = true; u.used = true; u.bonus = u.fort = u.charge = u.ambush = false;
+      S.sel = null; S.pending = null; S.look = { r:u.r, c:u.c };
+      S.log = `${u.name} regroup: ${n} ${n === 1 ? 'man returns' : 'men return'} to the ranks. If they survive, they fall back to your camp next turn.`; note(S.log);
+    });
+  }
+  /* the free square in your first row nearest the camp; if that row is full, the next row up */
+  function rallyPoint(u) {
+    if (u.r === HOME[0]) return u;
+    const free = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (S.map[r][c] !== 'r' && (!at(r, c) || at(r, c) === u)) free.push({ r, c });
+    return free.sort((a, b) => b.r - a.r || dist(a, CAMP[0]) - dist(b, CAMP[0]) || Math.abs(a.c - u.c) - Math.abs(b.c - u.c))[0];
+  }
+  function fallBack() {
+    const back = side(0).filter(u => u.regroup);
+    back.forEach(u => { const p = rallyPoint(u); u.r = p.r; u.c = p.c; u.face = 0; u.regroup = false; note(`${u.name} have regrouped by your camp.`); });
+    return back.map(u => `${u.name} are back by your camp. `).join('');
+  }
   /* at the end of a side's turn, units that stayed quiet in the woods slip out of sight */
   const hide = s => side(s).forEach(u => { if (ground(u) === 'w' && (!u.moved || s === 1 && (S.city.rule === 'hunters' || S.city.rule === 'mist')) && !u.fresh && !u.fought) u.ambush = true; });
 
@@ -341,7 +367,7 @@ const CardWar = (() => {
     if (!card || S.plays < 1) return [];
     if (card.unit) return deploySquares(0);
     const o = ORDERS[card.order];
-    if (o.target === 'mine') return side(0).filter(u => card.order !== 'march' || u.moved);
+    if (o.target === 'mine') return side(0).filter(u => !(u.regroup && (card.order === 'march' || card.order === 'charge')) && (card.order !== 'march' || u.moved));
     if (o.target === 'foe') return side(1).filter(u => !u.ambush || S.scout);
     if (o.target === 'any') return Array.from({ length:N * N }, (_, i) => ({ r: i / N | 0, c: i % N }));
     return [];
@@ -493,7 +519,7 @@ const CardWar = (() => {
   async function attack(s) {
     if (S.eclipse) return;
     for (const a of side(s)) {
-      if (a.dead || a.panic) continue;
+      if (a.dead || a.panic || a.regroup) continue;
       const d = pickTarget(a); if (!d) continue;
       const pila = canThrow(a, d);
       a.face = dirTo(a, d);
@@ -676,7 +702,7 @@ const CardWar = (() => {
     if (u.side === 1 && !seen(u)) return `<div class="tok foe hidden" data-u="${u.id}">?</div>`;
     const hit = S.flash && S.flash.find(f => f.u === u);
     return `<div data-u="${u.id}" class="tok ${u.side ? 'foe' : 'me'} ${S.sel && S.sel.board === u ? 'sel' : ''} ${hit ? 'hit' : ''} ${u.panic ? 'panic' : ''} ${u.side === 0 && canMove(u) && !S.busy && S.phase === 'play' ? 'ready' : ''}">${pic(u.type)}
-      <span class="kind">${badge(u.type)}</span>${u.ambush ? '<span class="buff">🌿</span>' : u.fort ? '<span class="buff">🏰</span>' : u.guard ? '<span class="buff">🛡</span>' : u.charge ? '<span class="buff">⚡</span>' : u.panic ? '<span class="buff">🔥</span>' : u.rank ? `<span class="buff">${'★'.repeat(u.rank)}</span>` : ''}
+      <span class="kind">${badge(u.type)}</span>${u.ambush ? '<span class="buff">🌿</span>' : u.regroup ? '<span class="buff">🏳</span>' : u.fort ? '<span class="buff">🏰</span>' : u.guard ? '<span class="buff">🛡</span>' : u.charge ? '<span class="buff">⚡</span>' : u.panic ? '<span class="buff">🔥</span>' : u.rank ? `<span class="buff">${'★'.repeat(u.rank)}</span>` : ''}
       ${armed(u) ? '<span class="pilum">➶</span>' : ''}<span class="face f${u.face}"></span><span class="men"><i style="width:${u.men / u.max * 100}%"></i><em>${u.men}</em></span></div>`;
   }
   function lookText() {
@@ -692,7 +718,7 @@ const CardWar = (() => {
     const t = TERRAIN[S.map[l.r][l.c]], o = at(l.r, l.c), u = o && !(o.side === 1 && o.ambush && !S.scout) ? o : null;
     const camp = isCamp(l.r, l.c, 0) ? '<b>Your camp.</b> If they hold it 2 turns, you lose. ' : isCamp(l.r, l.c, 1) ? '<b>Their camp.</b> Hold it 2 turns to win. ' : '';
     const who = !u ? '' : u.side === 1 && !seen(u) ? 'Unknown enemy. Get closer or send scouts.<br>' : unitText(u) + '<br>';
-    const coming = u && u.side === 0 && !S.busy ? forecast(u) : '';
+    const coming = u && u.side === 0 && !u.regroup && !S.busy ? forecast(u) : '';
     if (coming) return `${coming}<br><small>${u.moved ? 'Happens when you end your turn.' : 'If you stay here.'}</small>`;
     return `${who}${camp}<span>${t.icon} ${S.map[l.r][l.c] === 'r' && S.city.water || t.name}: ${t.note}</span>`;
   }
@@ -706,7 +732,7 @@ const CardWar = (() => {
   function unitText(u) {
     const T = TYPES[u.type], K = KINDS[KIND[u.type]];
     const past = u.src && u.src.battles ? `<br>${u.src.centurion ? 'Centurion ' + esc(u.src.centurion) + ' · ' : ''}fought ${u.src.battles}, won ${u.src.won || 0}` : '';
-    return `<b>${esc(u.name)}</b>${past} · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max}${TYPES[u.type].legend ? '<br><i>' + TYPES[u.type].about + '</i>' : ''}${u.wpn ? ' · ⚔ better weapons' : ''}${u.arm ? ' · 🛡 better armour' : ''} · ${u.type === 'velites' ? 'moves 2 through your lines, throws 2' : u.type === 'elephant' ? 'moves 1, charges' : KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}${u.side === 0 && TYPES[u.type].pila ? (u.threw ? '<br>Pila already thrown.' : '<br>➶ Pila ready: thrown when they move into contact.') : ''}`;
+    return `<b>${esc(u.name)}</b>${past} · ${K.name}, beats ${KINDS[K.beats].name.toLowerCase()}<br>Attack ${T.atk} · Defence ${T.def} · Men ${u.men}/${u.max}${TYPES[u.type].legend ? '<br><i>' + TYPES[u.type].about + '</i>' : ''}${u.wpn ? ' · ⚔ better weapons' : ''}${u.arm ? ' · 🛡 better armour' : ''} · ${u.type === 'velites' ? 'moves 2 through your lines, throws 2' : u.type === 'elephant' ? 'moves 1, charges' : KIND[u.type] === 'horse' ? 'moves 2, charges' : KIND[u.type] === 'missile' ? 'moves 1, shoots 2' : 'moves 1'}${u.r < 0 ? '' : (u.regroup ? '<br>🏳 Regrouping: cannot move or attack. Back by your camp next turn, if they survive.' : u.regrouped ? '<br>🏳 Already regrouped this battle' : '') + (u.fort ? '<br>🏰 Fortified' : '') + (u.ambush ? '<br>🌿 In ambush' : '') + (supported(u) ? '<br>🤝 Supported: takes 15% less' : '')}${u.side === 0 && TYPES[u.type].pila ? (u.threw ? '<br>Pila already thrown.' : '<br>➶ Pila ready: thrown when they move into contact.') : ''}`;
   }
   /* arrows for the moves the Greeks have just made */
   function trails() {
@@ -758,11 +784,11 @@ const CardWar = (() => {
         <div class="look">${lookText()}</div>
         <div class="handhead">${S.phase === 'pick' ? `👇 Take <b>${2 - S.picked.length}</b>: tap to read, tap again to take` : S.phase === 'discard' ? '👇 Tap to read, tap again to throw away' : `Hand ${S.hand.length}/${HAND_MAX} · cards left to play <b>${S.plays}</b> · units still to move <b>${side(0).filter(canMove).length}</b>`}</div>
         <div class="hand">${hand || '<i>No cards in hand.</i>'}</div>
-        <div class="buttons">${S.undo.length && !S.busy && !S.over ? '<button data-b="undo">↶ Undo</button>' : ''}${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help" title="Rules" aria-label="Rules">❓</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
+        <div class="buttons">${S.undo.length && !S.busy && !S.over ? '<button data-b="undo">↶ Undo</button>' : ''}${S.sel && S.sel.board && canMove(S.sel.board) ? '<button data-b="fort">🏰 Fortify</button>' : ''}${S.sel && S.sel.board && canRegroup(S.sel.board) ? '<button data-b="regroup">🏳 Regroup</button>' : ''}<button class="go" data-b="end" ${S.busy || S.over || S.phase !== 'play' ? 'disabled' : ''}>End turn ▶</button><button data-b="log">Log</button><button data-b="help" title="Rules" aria-label="Rules">❓</button><button data-b="quit" ${S.busy ? 'disabled' : ''}>Retreat</button></div>
       </div></div>${over}${S.showLog && !o ? logPanel() : ''}${S.banners.length && !o ? `<div class="veil"><div class="result banner"><div class="big">${S.banners[0].icon}</div><h2>${esc(S.banners[0].title)}</h2><p>${esc(S.banners[0].text)}</p><button class="go" data-b="ok">Carry on</button></div></div>` : ''}`;
     slide(old); keep();
   }
-  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
+  const RULES = 'Tap a yellow square next to an enemy to see the forecast, and tap it again to move there. The Log button shows every fight and why it went that way. Undo takes back a move, unless it showed you something new. The battle is saved as you go.\n\nEach turn you draw 3 cards and take 2; the third goes back into the deck. Play up to 2 cards. Every unit on the field may move once, including the ones that have just arrived. Hand limit 7.\n\nWhen you end your turn, each of your units attacks an enemy next to it (archers can shoot from further). Then the enemy does the same.\n\nTHE ENEMY sends up to 2 units a turn, and in most battles 1 a turn from turn 5. The top line shows how many it has on the field, hidden ones included, and how many are still to come.\n\nPILA: Hastati and Principes carry one volley per battle. The first time they move next to an enemy and attack, the javelins land first, the enemy cannot answer them, and digging in does not count.\n\nSURPRISES: once or twice a battle something happens that neither side controls.\n\nSwords beat spears. Spears beat cavalry. Cavalry beats missiles. Missiles beat spears.\n\nFORTIFY: a unit gives up its move and takes 30% less damage from the front (half on a hill) until it moves.\nREGROUP: once per battle, a unit that has lost men can regroup instead of acting. It gets back 15% of its full strength, but it cannot move or attack this turn and stays where it is, open to attack. If it survives, it starts your next turn in the row by your camp.\nSUPPORT: a friend next to you means 15% less damage.\nAMBUSH: a unit that stays quiet in woods disappears. It strikes first, and harder, when an enemy comes next to it.\n\nThe small gold edge shows where a unit faces. Attack its side or back to do much more damage.\n\nWin by holding their camp for 2 turns, or by destroying their whole army.';
 
   /* ----- your taps ----- */
   function click(e) {
@@ -777,6 +803,7 @@ const CardWar = (() => {
     if (b === 'undo') return undo();
     if (b === 'end') return endTurn();
     if (b === 'fort') return fortify();
+    if (b === 'regroup') return regroup();
     if (b === 'quit') { if (S.busy) return; if (S.turn === 1 && !S.over) return leave(); if (window.confirm('Leave the battle? It counts as a defeat.')) finish(false, 'You left the field.'); return; }
     if (t('[data-take]')) return capture(t('[data-take]').dataset.take);
     if (S.over) return;
@@ -815,6 +842,6 @@ const CardWar = (() => {
     S.sel = u && u.side === 0 && !(S.sel && S.sel.board === u) ? { board:u } : null;
     render();
   }
-  return { campaign, muster, musterClick, choose, click, CITIES, get state() { return S; }, set fast(v) { fast = v; }, battle, tap, pickCard, pickOffer, fortify, endTurn, targets, reach, canMove, capture, leave, resume, undo };
+  return { campaign, muster, musterClick, choose, click, CITIES, get state() { return S; }, set fast(v) { fast = v; }, battle, tap, pickCard, pickOffer, fortify, regroup, endTurn, targets, reach, canMove, capture, leave, resume, undo };
 })();
 document.getElementById('cardwar').addEventListener('click', CardWar.click);
