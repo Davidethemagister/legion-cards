@@ -43,6 +43,8 @@ function load() { try { army = JSON.parse(localStorage.getItem(SAVE)); } catch (
 /* Promotion: at this much experience hastati become principes, and principes become triarii */
 const MAX_UNITS = 16;
 const GEAR = { wpn:{ price:200, label:'Better weapons', icon:'⚔', note:'+20% hitting' }, arm:{ price:200, label:'Better armour', icon:'🛡', note:'takes 17% less' } };
+/* the gold badges a unit wears for its better weapons and armour */
+const seals = u => u.wpn || u.arm ? `<span class="seals">${Object.entries(GEAR).filter(([k]) => u[k]).map(([k, x]) => CardArt.badge(k, `${x.label}: ${x.note}`)).join('')}</span>` : '';
 const honourPrice = u => (u.lostXp || 0) * 6;
 const PROMOTE_XP = 200, NEXT = { hastati:'principes', principes:'triarii' };
 function promote(u) {
@@ -69,16 +71,20 @@ function showCamp(report) {
   $('camp').style.display = 'block';
   const cards = army.units.map((u, i) => {
     const t = TYPES[u.type], rank = rankOf(u), missing = t.men - u.men, price = refillPrice(u);
-    return `<div class="card"><div class="face-art">${CardArt.unit(u.type)}</div><div>
-      <b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(rank)}</span><br><small>${t.label} · ⚔${t.atk} 🛡${t.def}<br>${RANKS[rank].name} · XP ${Math.round(u.xp)} · ${nextStep(u)}</small>
-      ${u.battles ? `<br><small>Fought ${u.battles} · won ${u.won || 0} · ${u.felled || 0} enemies felled</small>${(u.story || []).length ? `<details><summary>History</summary><small>${u.story.map(esc).join('<br>')}</small></details>` : ''}` : ''}
+    const can = p => army.gold < p ? 'disabled' : '';
+    const pen = (a, label) => `<button class="pen" data-a="${a}" data-i="${i}" title="${label}" aria-label="${label}">✎</button>`;
+    return `<div class="card r${rank}"><div class="portrait">${CardArt.unit(u.type)}<span class="rank">${'★'.repeat(rank)} ${RANKS[rank].name}</span>${seals(u)}</div>
+      <div class="plaque"><b>${esc(u.name)}</b>${pen('name', 'Rename unit')}</div><div class="key"></div>
+      <div class="body"><div class="who">${t.label}${u.centurion ? ` · Centurion ${esc(u.centurion)}${pen('cent', 'Rename centurion')}` : ''}</div>
+      <div class="duo"><span class="stat ${u.wpn ? 'up' : ''}"><i>Attack</i><b>${t.atk}</b></span><span class="stat ${u.arm ? 'up' : ''}"><i>Defence</i><b>${t.def}</b></span></div>
       <div class="hp"><i style="width:${100*u.men/t.men}%"></i><span>${u.men}/${t.men} men</span></div>
-      ${u.centurion ? `<small>Centurion ${esc(u.centurion)}</small><br>` : ''}
-      <button data-a="name" data-i="${i}">Rename</button>${u.centurion ? `<button data-a="cent" data-i="${i}">Rename centurion</button>` : ''}
-      ${Object.entries(GEAR).map(([k, x]) => u[k] ? `<small>${x.icon} ${x.label} (${x.note})</small><br>` : '').join('')}
-      ${Object.entries(GEAR).filter(([k]) => !u[k]).map(([k, x]) => `<button data-a="gear" data-g="${k}" data-i="${i}" title="${x.note}" ${army.gold < x.price ? 'disabled' : ''}>${x.icon} ${x.label} ${x.price}</button>`).join('')}
-      ${u.lostXp ? `<button data-a="honour" data-i="${i}" ${army.gold < honourPrice(u) ? 'disabled' : ''}>Restore honour: +${u.lostXp} XP for ${honourPrice(u)}</button>` : ''}
-      ${missing ? `<button data-a="heal" data-i="${i}" ${army.gold < price ? 'disabled' : ''}>Heal ${price}</button>` : ''}</div></div>`;
+      <small>XP ${Math.round(u.xp)} · ${nextStep(u)}</small>
+      ${u.battles ? `<small>Fought ${u.battles} · won ${u.won || 0} · ${u.felled || 0} enemies felled</small>` : ''}
+      <div class="duo">${Object.entries(GEAR).map(([k, x]) => u[k] ? `<div class="gear own">${CardArt.badge(k, x.label)}<span>${x.label}<em>${x.note}</em></span></div>`
+        : `<button class="gear" data-a="gear" data-g="${k}" data-i="${i}" title="${x.note}" ${can(x.price)}>${CardArt.badge(k, x.label)}<span>${x.label}<em>Buy: ${x.price}</em></span></button>`).join('')}</div>
+      ${u.lostXp ? `<button class="wide" data-a="honour" data-i="${i}" ${can(honourPrice(u))}>Restore honour: +${u.lostXp} XP for ${honourPrice(u)}</button>` : ''}
+      ${missing ? `<button class="wide" data-a="heal" data-i="${i}" ${can(price)}>Heal ${price}</button>` : ''}
+      ${u.battles && (u.story || []).length ? `<details><summary>History</summary><small>${u.story.map(esc).join('<br>')}</small></details>` : ''}</div></div>`;
   }).join('');
   const due = army.units.reduce((n, u) => n + refillPrice(u), 0);
   const healAll = due ? `<button data-a="healall" ${army.units.some(u => refillPrice(u) && refillPrice(u) <= army.gold) ? '' : 'disabled'}>${due <= army.gold ? 'Heal all (' + due + ' aurei)' : 'Heal what you can (all costs ' + due + ')'}</button>` : '';
